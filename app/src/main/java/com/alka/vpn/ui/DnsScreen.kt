@@ -1,4 +1,4 @@
-package com.croco.vpn.ui
+package com.alka.vpn.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,15 +36,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.croco.vpn.data.LogStore
-import com.croco.vpn.dns.DnsProviders
-import com.croco.vpn.dns.DnsValidation
-import com.croco.vpn.dns.testDoh
-import com.croco.vpn.settings.DnsMode
+import com.alka.vpn.data.LogStore
+import com.alka.vpn.dns.DnsProviders
+import com.alka.vpn.dns.DnsValidation
+import com.alka.vpn.dns.testDoh
+import com.alka.vpn.engine.EngineState
+import com.alka.vpn.settings.DnsMode
+import com.alka.vpn.settings.EngineType
 import kotlinx.coroutines.launch
 
 @Composable
-fun CrocoTextField(
+fun AlkaTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -61,12 +63,12 @@ fun CrocoTextField(
         supportingText = supportingText?.let { { Text(it) } },
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = CrocoColors.Primary,
-            unfocusedBorderColor = CrocoColors.Border,
-            focusedLabelColor = CrocoColors.Primary,
-            focusedTextColor = CrocoColors.TextPrimary,
-            unfocusedTextColor = CrocoColors.TextPrimary,
-            cursorColor = CrocoColors.Primary
+            focusedBorderColor = AlkaColors.Primary,
+            unfocusedBorderColor = AlkaColors.Border,
+            focusedLabelColor = AlkaColors.Primary,
+            focusedTextColor = AlkaColors.TextPrimary,
+            unfocusedTextColor = AlkaColors.TextPrimary,
+            cursorColor = AlkaColors.Primary
         ),
         modifier = modifier.fillMaxWidth()
     )
@@ -77,14 +79,14 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) CrocoColors.Primary else CrocoColors.SurfaceElevated)
-            .border(1.dp, CrocoColors.Border, RoundedCornerShape(50))
+            .background(if (selected) AlkaColors.Primary else AlkaColors.SurfaceElevated)
+            .border(1.dp, AlkaColors.Border, RoundedCornerShape(50))
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 9.dp)
     ) {
         Text(
             label,
-            color = if (selected) Color(0xFF04240F) else CrocoColors.TextPrimary,
+            color = if (selected) Color(0xFF04240F) else AlkaColors.TextPrimary,
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelLarge
         )
@@ -104,23 +106,23 @@ fun DnsScreen(vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
-        Text("DNS Manager", style = MaterialTheme.typography.headlineMedium, color = CrocoColors.TextPrimary)
+        Text("DNS Manager", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
         Spacer(Modifier.height(6.dp))
         Text(
             "These settings are applied inside the VPN tunnel when connected. " +
                 "They do not change your device-wide DNS while disconnected.",
-            color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+            color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(16.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("ACTIVE CONFIGURATION", color = CrocoColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("ACTIVE CONFIGURATION", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
-                Text(settings.dnsSummary(), fontWeight = FontWeight.ExtraBold, color = CrocoColors.Primary)
+                Text(settings.dnsSummary(), fontWeight = FontWeight.ExtraBold, color = AlkaColors.Primary)
                 Text(
                     "Tunnel DNS: ${settings.tunnelDnsServers().joinToString(", ")}",
-                    color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
             }
         }
@@ -154,10 +156,10 @@ fun DnsScreen(vm: MainViewModel) {
             ) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Column {
-                        Text(provider.name, fontWeight = FontWeight.Bold, color = CrocoColors.TextPrimary)
-                        Text("${provider.primary} · ${provider.secondary}", color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                        Text(provider.name, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+                        Text("${provider.primary} · ${provider.secondary}", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
                     }
-                    if (selected) Text("ACTIVE", color = CrocoColors.Primary, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    if (selected) Text("ACTIVE", color = AlkaColors.Primary, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -167,7 +169,7 @@ fun DnsScreen(vm: MainViewModel) {
                 SectionTitle("Custom servers")
                 val primaryValid = DnsValidation.isValidIp(settings.customDnsPrimary)
                 val secondaryValid = settings.customDnsSecondary.isBlank() || DnsValidation.isValidIp(settings.customDnsSecondary)
-                CrocoTextField(
+                AlkaTextField(
                     value = settings.customDnsPrimary,
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(customDnsPrimary = v.trim()) } },
                     label = "Primary DNS",
@@ -175,7 +177,7 @@ fun DnsScreen(vm: MainViewModel) {
                     supportingText = if (!primaryValid) "Enter a valid IPv4 or IPv6 address" else null
                 )
                 Spacer(Modifier.height(10.dp))
-                CrocoTextField(
+                AlkaTextField(
                     value = settings.customDnsSecondary,
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(customDnsSecondary = v.trim()) } },
                     label = "Secondary DNS",
@@ -186,7 +188,7 @@ fun DnsScreen(vm: MainViewModel) {
             DnsMode.DOH -> {
                 SectionTitle("DNS-over-HTTPS")
                 val valid = DnsValidation.isValidDohUrl(settings.dohUrl)
-                CrocoTextField(
+                AlkaTextField(
                     value = settings.dohUrl,
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(dohUrl = v.trim()) } },
                     label = "DoH endpoint URL",
@@ -197,7 +199,7 @@ fun DnsScreen(vm: MainViewModel) {
             DnsMode.DOT -> {
                 SectionTitle("DNS-over-TLS")
                 val valid = DnsValidation.isValidHostname(settings.dotHost)
-                CrocoTextField(
+                AlkaTextField(
                     value = settings.dotHost,
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(dotHost = v.trim()) } },
                     label = "DoT hostname",
@@ -224,7 +226,7 @@ fun DnsScreen(vm: MainViewModel) {
                     testRunning = false
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = CrocoColors.Primary, contentColor = Color(0xFF04240F)),
+            colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
@@ -238,7 +240,7 @@ fun DnsScreen(vm: MainViewModel) {
         testResult?.let {
             Spacer(Modifier.height(12.dp))
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(it, color = CrocoColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                Text(it, color = AlkaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -246,48 +248,76 @@ fun DnsScreen(vm: MainViewModel) {
             onClick = { vm.settingsRepo.resetDns() },
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text("Restore default DNS", color = CrocoColors.Primary) }
+        ) { Text("Restore default DNS", color = AlkaColors.Primary) }
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 fun ServersScreen(vm: MainViewModel) {
+    val settings by vm.settings.collectAsState()
+    val state by vm.engineState.collectAsState()
+    val server = (state as? EngineState.Connected)?.server
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
-        Text("Servers", style = MaterialTheme.typography.headlineMedium, color = CrocoColors.TextPrimary)
+        Text("Servers", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
         Spacer(Modifier.height(16.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("CURRENT SELECTION", color = CrocoColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("CURRENT SELECTION", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
-                Text("Automatic", fontWeight = FontWeight.ExtraBold, color = CrocoColors.Primary)
                 Text(
-                    "The engine picks the best available egress.",
-                    color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+                    if (settings.engine == EngineType.TOR) "Tor network (automatic)" else "Automatic",
+                    fontWeight = FontWeight.ExtraBold, color = AlkaColors.Primary
+                )
+                Text(
+                    if (settings.engine == EngineType.TOR) {
+                        "Tor picks the circuit and exit relay for you. There is no server list to choose from."
+                    } else {
+                        "The engine picks the best available egress."
+                    },
+                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
             }
         }
         Spacer(Modifier.height(16.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("No servers to list yet", fontWeight = FontWeight.Bold, color = CrocoColors.TextPrimary)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (vm.engine.isConfigured()) {
-                        "Server locations are provided by the Psiphon engine at connection time. " +
-                            "Connect to see the actual egress country here — CROCO never fabricates locations or latency."
-                    } else {
-                        "Servers come from the Psiphon engine once it is configured with credentials " +
-                            "issued by Psiphon Inc. Until then there is nothing real to list, and CROCO " +
-                            "never fabricates locations, latency or availability."
-                    },
-                    color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
-                )
+                if (server != null) {
+                    Text("CONNECTED EXIT", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${server.country} · ${server.name}",
+                        fontWeight = FontWeight.ExtraBold, color = AlkaColors.Primary
+                    )
+                    Text(
+                        "Verified live via check.torproject.org" +
+                            (server.latencyMs?.let { " · check took ${it} ms" } ?: "") + ".",
+                        color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    Text("No servers to list yet", fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (settings.engine == EngineType.TOR) {
+                            "Connect with the Tor engine and the real exit IP will appear here, " +
+                                "verified through check.torproject.org. ALKA never fabricates " +
+                                "locations, latency or availability."
+                        } else if (vm.engine.isConfigured()) {
+                            "Server locations are provided by the Psiphon engine at connection time. " +
+                                "Connect to see the actual egress country here — ALKA never fabricates locations or latency."
+                        } else {
+                            "Servers come from the Psiphon engine once it is configured with credentials " +
+                                "issued by Psiphon Inc. Until then there is nothing real to list, and ALKA " +
+                                "never fabricates locations, latency or availability."
+                        },
+                        color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         }
     }

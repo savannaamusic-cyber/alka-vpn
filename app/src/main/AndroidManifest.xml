@@ -22,7 +22,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.CrocoVpn"
+        android:theme="@style/Theme.AlkaVpn"
         tools:targetApi="35">
 
         <activity
@@ -36,7 +36,7 @@
         </activity>
 
         <service
-            android:name=".engine.CrocoVpnService"
+            android:name=".engine.AlkaVpnService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
@@ -45,7 +45,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="VPN tunnel service for CROCO VPN" />
+                android:value="VPN tunnel service for ALKA VPN" />
         </service>
     </application>
 </manifest>

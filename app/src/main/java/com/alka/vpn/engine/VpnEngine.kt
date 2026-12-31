@@ -1,6 +1,6 @@
-package com.croco.vpn.engine
+package com.alka.vpn.engine
 
-import com.croco.vpn.settings.AppSettings
+import com.alka.vpn.settings.AppSettings
 import kotlinx.coroutines.flow.StateFlow
 
 data class ServerInfo(

@@ -1,4 +1,4 @@
-package com.croco.vpn.dns
+package com.alka.vpn.dns
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

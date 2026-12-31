@@ -1,4 +1,4 @@
-package com.croco.vpn.ui
+package com.alka.vpn.ui
 
 import android.content.Intent
 import android.net.VpnService
@@ -47,10 +47,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.croco.vpn.data.LogStore
-import com.croco.vpn.dns.DnsValidation
-import com.croco.vpn.monitor.NetworkMonitor
-import com.croco.vpn.settings.SplitMode
+import com.alka.vpn.data.LogStore
+import com.alka.vpn.dns.DnsValidation
+import com.alka.vpn.monitor.NetworkMonitor
+import com.alka.vpn.settings.SplitMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,9 +59,9 @@ import kotlinx.coroutines.withContext
 fun ScreenHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = CrocoColors.TextPrimary)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AlkaColors.TextPrimary)
         }
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = CrocoColors.TextPrimary)
+        Text(title, style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
     }
 }
 
@@ -72,15 +72,15 @@ fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange
         Arrangement.SpaceBetween, Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, color = CrocoColors.TextPrimary)
-            Text(subtitle, color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium)
+            Text(title, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+            Text(subtitle, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
         }
         Switch(
             checked = checked, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color(0xFF04240F),
-                checkedTrackColor = CrocoColors.Primary,
-                uncheckedTrackColor = CrocoColors.SurfaceElevated
+                checkedTrackColor = AlkaColors.Primary,
+                uncheckedTrackColor = AlkaColors.SurfaceElevated
             )
         )
     }
@@ -91,10 +91,10 @@ private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable { onClick() }) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, color = CrocoColors.TextPrimary)
-                Text(subtitle, color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                Text(title, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+                Text(subtitle, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
             }
-            Icon(Icons.Filled.ChevronRight, null, tint = CrocoColors.Muted)
+            Icon(Icons.Filled.ChevronRight, null, tint = AlkaColors.Muted)
         }
     }
 }
@@ -127,19 +127,19 @@ fun AdvancedScreen(
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("NETWORK", color = CrocoColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("NETWORK", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
-                Text("Transport: ${NetworkMonitor.transportName(context)}", color = CrocoColors.TextPrimary)
-                Text("IPv4: ${ip.ipv4 ?: "not assigned"}", color = CrocoColors.TextPrimary)
-                Text("IPv6: ${ip.ipv6 ?: "not assigned"}", color = CrocoColors.TextPrimary)
-                Text("Interface: ${ip.interfaceName ?: "—"}", color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                Text("Transport: ${NetworkMonitor.transportName(context)}", color = AlkaColors.TextPrimary)
+                Text("IPv4: ${ip.ipv4 ?: "not assigned"}", color = AlkaColors.TextPrimary)
+                Text("IPv6: ${ip.ipv6 ?: "not assigned"}", color = AlkaColors.TextPrimary)
+                Text("Interface: ${ip.interfaceName ?: "—"}", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
         SectionTitle("Tunnel")
         val mtuValue = mtuText.toIntOrNull()
         val mtuValid = mtuValue != null && DnsValidation.isValidMtu(mtuValue)
-        CrocoTextField(
+        AlkaTextField(
             value = mtuText,
             onValueChange = { v ->
                 mtuText = v.filter { it.isDigit() }.take(4)
@@ -154,7 +154,7 @@ fun AdvancedScreen(
         Spacer(Modifier.height(10.dp))
         val timeoutValue = timeoutText.toIntOrNull()
         val timeoutValid = timeoutValue != null && timeoutValue in 5..180
-        CrocoTextField(
+        AlkaTextField(
             value = timeoutText,
             onValueChange = { v ->
                 timeoutText = v.filter { it.isDigit() }.take(3)
@@ -172,14 +172,14 @@ fun AdvancedScreen(
         ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
 
         SectionTitle("Proxy (engine-dependent)")
-        CrocoTextField(
+        AlkaTextField(
             value = settings.proxyHost,
             onValueChange = { v -> vm.settingsRepo.update { it.copy(proxyHost = v.trim()) } },
             label = "Proxy host",
             supportingText = "Stored only — applied only if the tunnel engine supports it"
         )
         Spacer(Modifier.height(10.dp))
-        CrocoTextField(
+        AlkaTextField(
             value = settings.proxyPort,
             onValueChange = { v -> vm.settingsRepo.update { it.copy(proxyPort = v.filter { it.isDigit() }.take(5)) } },
             label = "Proxy port"
@@ -195,17 +195,17 @@ fun AdvancedScreen(
             Column {
                 Text(
                     if (vpnPermissionGranted) "VPN permission granted" else "VPN permission not granted yet",
-                    fontWeight = FontWeight.Bold, color = CrocoColors.TextPrimary
+                    fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary
                 )
                 Text(
                     "Android asks once before any app can create a VPN interface.",
-                    color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
                 if (!vpnPermissionGranted) {
                     Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = onRequestVpnPermission,
-                        colors = ButtonDefaults.buttonColors(containerColor = CrocoColors.Primary, contentColor = Color(0xFF04240F)),
+                        colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
                         shape = RoundedCornerShape(50)
                     ) { Text("Grant VPN permission", fontWeight = FontWeight.Bold) }
                 }
@@ -215,11 +215,11 @@ fun AdvancedScreen(
         SectionTitle("TLS diagnostics")
         Text(
             "Performs a real TLS handshake with full certificate validation. " +
-                "CROCO never bypasses validation or impersonates domains.",
-            color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+                "ALKA never bypasses validation or impersonates domains.",
+            color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
-        CrocoTextField(
+        AlkaTextField(
             value = tlsHost,
             onValueChange = { tlsHost = it.trim() },
             label = "Hostname",
@@ -237,7 +237,7 @@ fun AdvancedScreen(
                     tlsRunning = false
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = CrocoColors.Primary, contentColor = Color(0xFF04240F)),
+            colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
@@ -249,7 +249,7 @@ fun AdvancedScreen(
         tlsResult?.let {
             Spacer(Modifier.height(12.dp))
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(it, color = CrocoColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                Text(it, color = AlkaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -296,7 +296,7 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             "Applied to the TUN interface when the tunnel is established.",
-            color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+            color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -311,11 +311,11 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
         }
         Spacer(Modifier.height(12.dp))
-        CrocoTextField(value = query, onValueChange = { query = it }, label = "Search apps")
+        AlkaTextField(value = query, onValueChange = { query = it }, label = "Search apps")
         Spacer(Modifier.height(12.dp))
         if (loading) {
             Row(Modifier.fillMaxWidth(), Arrangement.Center) {
-                CircularProgressIndicator(color = CrocoColors.Primary)
+                CircularProgressIndicator(color = AlkaColors.Primary)
             }
         } else {
             val filtered = apps.filter {
@@ -323,7 +323,7 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             Text(
                 "${settings.splitPackages.size} selected · ${filtered.size} apps",
-                color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+                color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -337,8 +337,8 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     Spacer(Modifier.size(12.dp))
                                 }
                                 Column {
-                                    Text(app.label, fontWeight = FontWeight.Bold, color = CrocoColors.TextPrimary)
-                                    Text(app.packageName, color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                                    Text(app.label, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+                                    Text(app.packageName, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                             Switch(
@@ -353,8 +353,8 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color(0xFF04240F),
-                                    checkedTrackColor = CrocoColors.Primary,
-                                    uncheckedTrackColor = CrocoColors.SurfaceElevated
+                                    checkedTrackColor = AlkaColors.Primary,
+                                    uncheckedTrackColor = AlkaColors.SurfaceElevated
                                 )
                             )
                         }
@@ -399,7 +399,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     running = false
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = CrocoColors.Primary, contentColor = Color(0xFF04240F)),
+            colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
@@ -408,14 +408,14 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         if (results.isEmpty() && !running) {
-            Text("No results yet. Run the checks to see real network data.", color = CrocoColors.Muted)
+            Text("No results yet. Run the checks to see real network data.", color = AlkaColors.Muted)
         }
         results.forEach { (name, value) ->
             GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
                 Column {
-                    Text(name.uppercase(), color = CrocoColors.Muted, style = MaterialTheme.typography.labelMedium)
+                    Text(name.uppercase(), color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(4.dp))
-                    Text(value, fontWeight = FontWeight.Bold, color = CrocoColors.TextPrimary)
+                    Text(value, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
                 }
             }
         }
@@ -438,7 +438,7 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                     context.startActivity(Intent.createChooser(send, "Share logs"))
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = CrocoColors.Primary, contentColor = Color(0xFF04240F)),
+                colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
                 shape = RoundedCornerShape(50)
             ) {
                 Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.padding(end = 6.dp))
@@ -447,16 +447,16 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
             androidx.compose.material3.OutlinedButton(
                 onClick = { LogStore.clear() },
                 shape = RoundedCornerShape(50)
-            ) { Text("Clear", color = CrocoColors.Primary) }
+            ) { Text("Clear", color = AlkaColors.Primary) }
         }
         Spacer(Modifier.height(12.dp))
         if (logs.isEmpty()) {
-            Text("No log entries yet.", color = CrocoColors.Muted)
+            Text("No log entries yet.", color = AlkaColors.Muted)
         } else {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(logs.reversed()) { line ->
                     GlassCard(Modifier.fillMaxWidth()) {
-                        Text(line, color = CrocoColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Text(line, color = AlkaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

@@ -12,3 +12,6 @@ captures/
 *.p12
 # Psiphon credentials must never be committed:
 app/src/main/assets/psiphon_config.json
+
+# Built in CI from hev-socks5-tunnel source:
+app/src/main/jniLibs/

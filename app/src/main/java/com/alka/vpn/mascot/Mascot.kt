@@ -1,4 +1,4 @@
-package com.croco.vpn.mascot
+package com.alka.vpn.mascot
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -35,9 +35,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.croco.vpn.R
-import com.croco.vpn.engine.EngineState
-import com.croco.vpn.ui.CrocoColors
+import com.alka.vpn.R
+import com.alka.vpn.engine.EngineState
+import com.alka.vpn.ui.AlkaColors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -57,7 +57,7 @@ private fun poseFor(state: EngineState): MascotPose = when (state) {
  * floating energy particles when connected.
  */
 @Composable
-fun CrocoMascot(state: EngineState, animationsEnabled: Boolean, modifier: Modifier = Modifier) {
+fun AlkaMascot(state: EngineState, animationsEnabled: Boolean, modifier: Modifier = Modifier) {
     val pose = poseFor(state)
     val infinite = rememberInfiniteTransition(label = "mascot")
 
@@ -110,8 +110,8 @@ fun CrocoMascot(state: EngineState, animationsEnabled: Boolean, modifier: Modifi
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            CrocoColors.Primary.copy(alpha = glowAlpha * 0.55f),
-                            CrocoColors.Secondary.copy(alpha = glowAlpha * 0.22f),
+                            AlkaColors.Primary.copy(alpha = glowAlpha * 0.55f),
+                            AlkaColors.Secondary.copy(alpha = glowAlpha * 0.22f),
                             Color.Transparent
                         )
                     ),
@@ -126,13 +126,13 @@ fun CrocoMascot(state: EngineState, animationsEnabled: Boolean, modifier: Modifi
         }
         Crossfade(targetState = pose, animationSpec = tween(650), label = "pose") { current ->
             val res = when (current) {
-                MascotPose.RESTING -> R.drawable.croco_resting
-                MascotPose.CONNECTING -> R.drawable.croco_connecting
-                MascotPose.CONNECTED -> R.drawable.croco_connected
+                MascotPose.RESTING -> R.drawable.alka_resting
+                MascotPose.CONNECTING -> R.drawable.alka_connecting
+                MascotPose.CONNECTED -> R.drawable.alka_connected
             }
             Image(
                 painter = painterResource(res),
-                contentDescription = "CROCO mascot",
+                contentDescription = "ALKA mascot",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(248.dp)
@@ -157,7 +157,7 @@ fun CrocoMascot(state: EngineState, animationsEnabled: Boolean, modifier: Modifi
                 .background(
                     Brush.radialGradient(
                         0.72f to Color.Transparent,
-                        1f to CrocoColors.Background.copy(alpha = 0.85f)
+                        1f to AlkaColors.Background.copy(alpha = 0.85f)
                     )
                 )
         )
@@ -200,7 +200,7 @@ fun EnergyParticles(intensity: Float, modifier: Modifier = Modifier) {
             )
             val alpha = (0.35f + 0.65f * (0.5f + 0.5f * sin(t * 2.2f + p.phase))) * intensity
             drawCircle(
-                color = CrocoColors.Primary.copy(alpha = alpha.coerceIn(0f, 1f)),
+                color = AlkaColors.Primary.copy(alpha = alpha.coerceIn(0f, 1f)),
                 radius = p.size,
                 center = pos,
                 blendMode = BlendMode.Screen

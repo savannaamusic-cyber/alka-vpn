@@ -1,4 +1,4 @@
-package com.croco.vpn.settings
+package com.alka.vpn.settings
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -9,7 +9,11 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class DnsMode { AUTO, CUSTOM, DOH, DOT }
 enum class SplitMode { OFF, INCLUDE, EXCLUDE }
 
+/** Tunnel engine. TOR is free/open; PSIPHON needs credentials from Psiphon Inc. */
+enum class EngineType { TOR, PSIPHON }
+
 data class AppSettings(
+    val engine: EngineType = EngineType.TOR,
     val dnsMode: DnsMode = DnsMode.AUTO,
     val dnsProvider: String = "Cloudflare",
     val customDnsPrimary: String = "1.1.1.1",
@@ -44,12 +48,13 @@ data class AppSettings(
 /** SharedPreferences-backed settings with a StateFlow. No secrets are stored. */
 class SettingsRepository(context: Context) {
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("croco_settings", Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences("alka_settings", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     private fun load(): AppSettings = AppSettings(
+        engine = runCatching { EngineType.valueOf(prefs.getString("engine", "TOR")!!) }.getOrDefault(EngineType.TOR),
         dnsMode = runCatching { DnsMode.valueOf(prefs.getString("dnsMode", "AUTO")!!) }.getOrDefault(DnsMode.AUTO),
         dnsProvider = prefs.getString("dnsProvider", "Cloudflare") ?: "Cloudflare",
         customDnsPrimary = prefs.getString("dnsPrimary", "1.1.1.1") ?: "1.1.1.1",
@@ -71,6 +76,7 @@ class SettingsRepository(context: Context) {
         val next = transform(_settings.value)
         _settings.value = next
         prefs.edit()
+            .putString("engine", next.engine.name)
             .putString("dnsMode", next.dnsMode.name)
             .putString("dnsProvider", next.dnsProvider)
             .putString("dnsPrimary", next.customDnsPrimary)

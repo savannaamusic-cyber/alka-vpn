@@ -5,16 +5,20 @@ plugins {
 }
 
 android {
-    namespace = "com.croco.vpn"
+    namespace = "com.alka.vpn"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.croco.vpn"
+        applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Arti + hev-socks5-tunnel ship these ABIs
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -48,6 +52,9 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Arti: official Tor client (Rust) for Android, via Guardian Project maven.
+    // hev-socks5-tunnel native lib is built in CI into src/main/jniLibs.
+    implementation("org.torproject:arti-mobile:1.7.0.1")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")

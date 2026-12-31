@@ -1,4 +1,4 @@
-package com.croco.vpn.monitor
+package com.alka.vpn.monitor
 
 import android.content.Context
 import android.net.ConnectivityManager

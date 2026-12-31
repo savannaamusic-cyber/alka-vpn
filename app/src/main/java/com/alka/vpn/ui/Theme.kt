@@ -1,4 +1,4 @@
-package com.croco.vpn.ui
+package com.alka.vpn.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -10,7 +10,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-object CrocoColors {
+object AlkaColors {
     val Background = Color(0xFF080B0A)
     val Surface = Color(0xFF111815)
     val SurfaceElevated = Color(0xFF16211B)
@@ -30,17 +30,17 @@ object CrocoColors {
 }
 
 private val scheme = darkColorScheme(
-    primary = CrocoColors.Primary,
+    primary = AlkaColors.Primary,
     onPrimary = Color(0xFF04240F),
-    secondary = CrocoColors.Secondary,
-    background = CrocoColors.Background,
-    onBackground = CrocoColors.TextPrimary,
-    surface = CrocoColors.Surface,
-    onSurface = CrocoColors.TextPrimary,
-    surfaceVariant = CrocoColors.SurfaceElevated,
-    onSurfaceVariant = CrocoColors.Muted,
-    error = CrocoColors.Error,
-    outline = CrocoColors.Border
+    secondary = AlkaColors.Secondary,
+    background = AlkaColors.Background,
+    onBackground = AlkaColors.TextPrimary,
+    surface = AlkaColors.Surface,
+    onSurface = AlkaColors.TextPrimary,
+    surfaceVariant = AlkaColors.SurfaceElevated,
+    onSurfaceVariant = AlkaColors.Muted,
+    error = AlkaColors.Error,
+    outline = AlkaColors.Border
 )
 
 private val typography = Typography(
@@ -55,6 +55,6 @@ private val typography = Typography(
 )
 
 @Composable
-fun CrocoTheme(content: @Composable () -> Unit) {
+fun AlkaTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = typography, content = content)
 }

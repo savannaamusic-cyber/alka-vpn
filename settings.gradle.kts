@@ -10,7 +10,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Guardian Project maven: org.torproject:arti-mobile (Tor client)
+        maven { url = uri("https://raw.githubusercontent.com/guardianproject/gpmaven/master") }
     }
 }
-rootProject.name = "CROCO-VPN"
+rootProject.name = "ALKA-VPN"
 include(":app")

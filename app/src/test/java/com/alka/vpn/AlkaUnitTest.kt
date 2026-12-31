@@ -1,17 +1,18 @@
-package com.croco.vpn
+package com.alka.vpn
 
-import com.croco.vpn.dns.DnsValidation
-import com.croco.vpn.engine.EngineState
-import com.croco.vpn.engine.PsiphonEngine
-import com.croco.vpn.settings.AppSettings
-import com.croco.vpn.settings.DnsMode
+import com.alka.vpn.dns.DnsValidation
+import com.alka.vpn.engine.EngineState
+import com.alka.vpn.engine.PsiphonEngine
+import com.alka.vpn.settings.AppSettings
+import com.alka.vpn.settings.DnsMode
+import com.alka.vpn.settings.EngineType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class CrocoUnitTest {
+class AlkaUnitTest {
 
     @Test
     fun dnsValidation_acceptsValidIps() {
@@ -46,6 +47,12 @@ class CrocoUnitTest {
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), settings.tunnelDnsServers())
         assertTrue(settings.mtu in 1280..1500)
         assertTrue(settings.splitPackages.isEmpty())
+    }
+
+    @Test
+    fun settingsDefaultEngine_isTor() {
+        // Tor is the free, open default engine; Psiphon needs credentials.
+        assertEquals(EngineType.TOR, AppSettings().engine)
     }
 
     @Test

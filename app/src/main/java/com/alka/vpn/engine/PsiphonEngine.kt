@@ -1,8 +1,8 @@
-package com.croco.vpn.engine
+package com.alka.vpn.engine
 
 import android.content.Context
-import com.croco.vpn.data.LogStore
-import com.croco.vpn.settings.AppSettings
+import com.alka.vpn.data.LogStore
+import com.alka.vpn.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +32,7 @@ import org.json.JSONObject
  *  2. Build/add the tunnel-core AAR (see README) as app/libs/psiphon-tunnel-core.aar
  *     and add: implementation(files("libs/psiphon-tunnel-core.aar"))
  *  3. In [startTunnelCore], construct the gomobile Tunnel, feed it the config
- *     JSON (with DNS/MTU/split-tunnel settings mapped), start CrocoVpnService,
+ *     JSON (with DNS/MTU/split-tunnel settings mapped), start AlkaVpnService,
  *     pass the TUN fd to the core, and map its notices to EngineState —
  *     emitting Connected only on the core's "tunnel established" notice.
  */
@@ -94,7 +94,7 @@ class PsiphonEngine(
 
     /**
      * INTEGRATION POINT: with the tunnel-core AAR present, start the core here,
-     * establish the TUN interface via CrocoVpnService, hand the fd to the core,
+     * establish the TUN interface via AlkaVpnService, hand the fd to the core,
      * and translate core notices into EngineState. Until the AAR is added this
      * reports an honest error instead of faking a connection.
      */

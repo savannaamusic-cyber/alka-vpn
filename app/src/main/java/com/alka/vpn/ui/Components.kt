@@ -1,4 +1,4 @@
-package com.croco.vpn.ui
+package com.alka.vpn.ui
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -46,15 +46,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.croco.vpn.engine.EngineState
+import com.alka.vpn.engine.EngineState
 
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
-            .background(CrocoColors.Surface.copy(alpha = 0.72f))
-            .border(1.dp, CrocoColors.Border, RoundedCornerShape(24.dp))
+            .background(AlkaColors.Surface.copy(alpha = 0.72f))
+            .border(1.dp, AlkaColors.Border, RoundedCornerShape(24.dp))
             .padding(18.dp)
     ) { content() }
 }
@@ -64,7 +64,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelLarge,
-        color = CrocoColors.Primary,
+        color = AlkaColors.Primary,
         modifier = modifier.padding(vertical = 8.dp)
     )
 }
@@ -72,17 +72,17 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun StatusPill(state: EngineState) {
     val (label, color) = when (state) {
-        is EngineState.Connected -> "CONNECTED" to CrocoColors.Primary
+        is EngineState.Connected -> "CONNECTED" to AlkaColors.Primary
         EngineState.Connecting -> "CONNECTING" to Color(0xFFFFC107)
         EngineState.Disconnecting -> "DISCONNECTING" to Color(0xFFFFC107)
-        is EngineState.Error -> "ERROR" to CrocoColors.Error
-        EngineState.Disconnected -> "DISCONNECTED" to CrocoColors.Muted
+        is EngineState.Error -> "ERROR" to AlkaColors.Error
+        EngineState.Disconnected -> "DISCONNECTED" to AlkaColors.Muted
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(CrocoColors.Surface.copy(alpha = 0.8f))
+            .background(AlkaColors.Surface.copy(alpha = 0.8f))
             .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
@@ -135,7 +135,7 @@ fun ConnectButton(
             drawCircle(
                 brush = Brush.radialGradient(
                     listOf(
-                        CrocoColors.Primary.copy(alpha = if (connected) 0.42f else 0.20f * pulse),
+                        AlkaColors.Primary.copy(alpha = if (connected) 0.42f else 0.20f * pulse),
                         Color.Transparent
                     ),
                     center = center, radius = radius + 26.dp.toPx()
@@ -147,7 +147,7 @@ fun ConnectButton(
                 for (i in 0..1) {
                     val progress = (wave + i * 0.5f) % 1f
                     drawCircle(
-                        color = CrocoColors.Primary.copy(alpha = (1f - progress) * 0.35f),
+                        color = AlkaColors.Primary.copy(alpha = (1f - progress) * 0.35f),
                         radius = radius + progress * 30.dp.toPx(),
                         center = center,
                         style = Stroke(width = 2.dp.toPx())
@@ -156,7 +156,7 @@ fun ConnectButton(
             }
             // Track ring
             drawCircle(
-                color = CrocoColors.SurfaceElevated,
+                color = AlkaColors.SurfaceElevated,
                 radius = radius, center = center,
                 style = Stroke(width = 10.dp.toPx())
             )
@@ -169,8 +169,8 @@ fun ConnectButton(
             drawArc(
                 brush = Brush.sweepGradient(
                     listOf(
-                        CrocoColors.Secondary, CrocoColors.Primary,
-                        Color(0xFF00E5A0), CrocoColors.Secondary
+                        AlkaColors.Secondary, AlkaColors.Primary,
+                        Color(0xFF00E5A0), AlkaColors.Secondary
                     ),
                     center = center
                 ),
@@ -195,26 +195,26 @@ fun ConnectButton(
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
-                        listOf(CrocoColors.SurfaceElevated, Color(0xFF0A120E))
+                        listOf(AlkaColors.SurfaceElevated, Color(0xFF0A120E))
                     )
                 )
-                .border(1.dp, CrocoColors.Border, CircleShape)
+                .border(1.dp, AlkaColors.Border, CircleShape)
                 .clickable(interactionSource = interaction, indication = null) { onTap() }
                 .padding(16.dp)
         ) {
             when {
                 busy -> CircularProgressIndicator(
-                    color = CrocoColors.Primary,
+                    color = AlkaColors.Primary,
                     strokeWidth = 4.dp,
                     modifier = Modifier.size(44.dp)
                 )
                 connected -> Icon(
                     Icons.Filled.Check, contentDescription = null,
-                    tint = CrocoColors.Primary, modifier = Modifier.size(48.dp)
+                    tint = AlkaColors.Primary, modifier = Modifier.size(48.dp)
                 )
                 else -> Icon(
                     Icons.Filled.PowerSettingsNew, contentDescription = null,
-                    tint = CrocoColors.Primary, modifier = Modifier.size(48.dp)
+                    tint = AlkaColors.Primary, modifier = Modifier.size(48.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -225,14 +225,14 @@ fun ConnectButton(
                     EngineState.Disconnecting -> "DISCONNECTING"
                     else -> "CONNECT"
                 },
-                color = CrocoColors.TextPrimary,
+                color = AlkaColors.TextPrimary,
                 fontWeight = FontWeight.Black,
                 fontSize = 15.sp,
                 letterSpacing = 2.sp
             )
             Text(
                 text = if (connected) "Tap to disconnect" else "Tap to connect",
-                color = CrocoColors.Muted,
+                color = AlkaColors.Muted,
                 fontSize = 11.sp
             )
         }

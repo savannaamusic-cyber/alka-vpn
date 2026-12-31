@@ -1,4 +1,4 @@
-package com.croco.vpn.ui
+package com.alka.vpn.ui
 
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,13 +46,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.croco.vpn.data.LogStore
-import com.croco.vpn.engine.EngineState
+import com.alka.vpn.data.LogStore
+import com.alka.vpn.engine.EngineState
 
 enum class Destination { HOME, SERVERS, DNS, SETTINGS, ADVANCED, SPLIT, DIAGNOSTICS, LOGS, ABOUT }
 
 @Composable
-fun CrocoApp(vm: MainViewModel) {
+fun AlkaApp(vm: MainViewModel) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val settings by vm.settings.collectAsState()
@@ -107,9 +107,9 @@ fun CrocoApp(vm: MainViewModel) {
     }
 
     Scaffold(
-        containerColor = CrocoColors.Background,
+        containerColor = AlkaColors.Background,
         bottomBar = {
-            NavigationBar(containerColor = CrocoColors.Surface) {
+            NavigationBar(containerColor = AlkaColors.Surface) {
                 bottomDestinations.forEach { (dest, labelIcon) ->
                     val (label, icon) = labelIcon
                     NavigationBarItem(
@@ -119,10 +119,10 @@ fun CrocoApp(vm: MainViewModel) {
                         label = { Text(label) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFF04240F),
-                            selectedTextColor = CrocoColors.Primary,
-                            indicatorColor = CrocoColors.Primary,
-                            unselectedIconColor = CrocoColors.Muted,
-                            unselectedTextColor = CrocoColors.Muted
+                            selectedTextColor = AlkaColors.Primary,
+                            indicatorColor = AlkaColors.Primary,
+                            unselectedIconColor = AlkaColors.Muted,
+                            unselectedTextColor = AlkaColors.Muted
                         )
                     )
                 }
@@ -132,7 +132,7 @@ fun CrocoApp(vm: MainViewModel) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(CrocoColors.darkGradient)
+                .background(AlkaColors.darkGradient)
                 .padding(padding)
         ) {
             AnimatedContent(
@@ -176,19 +176,19 @@ fun CrocoApp(vm: MainViewModel) {
     error?.let { message ->
         AlertDialog(
             onDismissRequest = { vm.dismissError() },
-            containerColor = CrocoColors.Surface,
+            containerColor = AlkaColors.Surface,
             shape = RoundedCornerShape(28.dp),
             title = {
-                Text("Connection unavailable", color = CrocoColors.TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Connection unavailable", color = AlkaColors.TextPrimary, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column {
-                    Text(message, color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                    Text(message, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "CROCO never shows CONNECTED without a real tunnel. " +
+                        "ALKA never shows CONNECTED without a real tunnel. " +
                             "Everything else — DNS tools, diagnostics, split tunneling — works now.",
-                        color = CrocoColors.Muted, style = MaterialTheme.typography.bodyMedium
+                        color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                     )
                 }
             },
@@ -196,7 +196,7 @@ fun CrocoApp(vm: MainViewModel) {
                 Button(
                     onClick = { vm.dismissError() },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = CrocoColors.Primary, contentColor = Color(0xFF04240F)
+                        containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)
                     ),
                     shape = RoundedCornerShape(50)
                 ) { Text("Got it", fontWeight = FontWeight.Bold) }

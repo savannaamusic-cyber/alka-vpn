@@ -1,15 +1,17 @@
-package com.croco.vpn.ui
+package com.alka.vpn.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.croco.vpn.data.LogStore
-import com.croco.vpn.engine.EngineState
-import com.croco.vpn.engine.PsiphonEngine
-import com.croco.vpn.engine.VpnEngine
-import com.croco.vpn.monitor.NetworkMonitor
-import com.croco.vpn.settings.AppSettings
-import com.croco.vpn.settings.SettingsRepository
+import com.alka.vpn.data.LogStore
+import com.alka.vpn.engine.EngineState
+import com.alka.vpn.engine.PsiphonEngine
+import com.alka.vpn.engine.TorEngine
+import com.alka.vpn.engine.VpnEngine
+import com.alka.vpn.monitor.NetworkMonitor
+import com.alka.vpn.settings.AppSettings
+import com.alka.vpn.settings.EngineType
+import com.alka.vpn.settings.SettingsRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,8 +23,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settingsRepo = SettingsRepository(app)
     val settings: StateFlow<AppSettings> = settingsRepo.settings
 
-    val engine: VpnEngine = PsiphonEngine(app)
-    val engineState: StateFlow<EngineState> = engine.state
+    private val torEngine: VpnEngine = TorEngine(app)
+    private val psiphonEngine: VpnEngine = PsiphonEngine(app)
+
+    /** Engine selected in settings (Tor by default — free and open). */
+    val engine: VpnEngine
+        get() = if (settings.value.engine == EngineType.TOR) torEngine else psiphonEngine
+
+    private val _engineState = MutableStateFlow<EngineState>(EngineState.Disconnected)
+    val engineState: StateFlow<EngineState> = _engineState.asStateFlow()
     val logs: StateFlow<List<String>> = LogStore.entries
 
     private val _errorMessage = MutableStateFlow<String?>(null)
@@ -39,7 +48,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var statsJob: Job? = null
 
     init {
-        LogStore.log("app", "CROCO VPN started")
+        LogStore.log("app", "ALKA VPN started")
+        // Mirror the selected engine's real state into one flow for the UI.
+        viewModelScope.launch {
+            torEngine.state.collect { if (settings.value.engine == EngineType.TOR) _engineState.value = it }
+        }
+        viewModelScope.launch {
+            psiphonEngine.state.collect { if (settings.value.engine == EngineType.PSIPHON) _engineState.value = it }
+        }
+        viewModelScope.launch {
+            settings.collect { _engineState.value = engine.state.value }
+        }
         viewModelScope.launch {
             engineState.collect { state ->
                 when (state) {

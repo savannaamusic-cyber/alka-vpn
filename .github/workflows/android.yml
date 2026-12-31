@@ -29,6 +29,33 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      # hev-socks5-tunnel (tun2socks, MIT) native library.
+      # Upstream Android build: clone the repo as ./jni and run ndk-build
+      # in the parent directory (uses jni/Android.mk + jni/Application.mk).
+      - name: Build hev-socks5-tunnel native library
+        env:
+          HEV_COMMIT: 7e0a318bb157b25f660fdf5477b8e89a13097065
+          NDK_VERSION: 26.3.11579264
+        run: |
+          set -eux
+          if [ ! -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]; then
+            SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+            yes | "$SDKMANAGER" "ndk;$NDK_VERSION" > /dev/null
+          fi
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          mkdir -p /tmp/hev-build
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hev-build/jni
+          cd /tmp/hev-build/jni
+          git checkout "$HEV_COMMIT"
+          git submodule update --init --recursive
+          cd /tmp/hev-build
+          "$ANDROID_NDK_HOME/ndk-build" APP_ABI="arm64-v8a armeabi-v7a x86_64"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            cp "libs/$abi/libhev-socks5-tunnel.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/"
+          done
+          ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libhev-socks5-tunnel.so
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
@@ -41,7 +68,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: croco-vpn-debug-apk
+          name: alka-vpn-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
