@@ -54,7 +54,7 @@ class PsiphonEngine(
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<EngineState>(EngineState.Disconnected)
     override val state: StateFlow<EngineState> = _state.asStateFlow()
 
