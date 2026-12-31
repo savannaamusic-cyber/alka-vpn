@@ -40,12 +40,19 @@ class PsiphonEngine(
     private val configProvider: () -> String?
 ) : VpnEngine {
 
-    constructor(context: Context) : this({
-        runCatching {
-            context.applicationContext.assets.open("psiphon_config.json")
-                .bufferedReader().use { it.readText() }
-        }.getOrNull()
-    })
+    constructor(context: Context) : this(configProviderFrom(context))
+
+    companion object {
+        private fun configProviderFrom(context: Context): () -> String? {
+            val appContext = context.applicationContext
+            return {
+                runCatching {
+                    appContext.assets.open("psiphon_config.json")
+                        .bufferedReader().use { it.readText() }
+                }.getOrNull()
+            }
+        }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _state = MutableStateFlow<EngineState>(EngineState.Disconnected)
