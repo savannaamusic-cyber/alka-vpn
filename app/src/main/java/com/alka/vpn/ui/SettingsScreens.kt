@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -46,21 +46,26 @@ fun AppSettingsScreen(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
+        Text("تنظیمات", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
         Spacer(Modifier.height(16.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("VPN ENGINE", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("موتور VPN", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(8.dp))
                 EngineOptionRow(
-                    title = "Tor (free)",
-                    subtitle = "Real tunnel via the Tor network. No account needed; speeds are slower.",
+                    title = "Tor (رایگان)",
+                    subtitle = "تونل واقعی از طریق شبکهٔ Tor؛ بدون نیاز به حساب کاربری، با سرعت کمتر.",
                     selected = settings.engine == EngineType.TOR
                 ) { vm.settingsRepo.update { it.copy(engine = EngineType.TOR) } }
                 EngineOptionRow(
-                    title = "Psiphon (requires config)",
-                    subtitle = "Needs PropagationChannelId/SponsorId issued by Psiphon Inc.",
+                    title = "V2Ray/Xray (کانفیگ شخصی)",
+                    subtitle = "اتصال با کانفیگ شخصی شما (لینک اشتراک یا کانفیگ VLESS/VMess/Trojan).",
+                    selected = settings.engine == EngineType.XRAY
+                ) { vm.settingsRepo.update { it.copy(engine = EngineType.XRAY) } }
+                EngineOptionRow(
+                    title = "Psiphon (نیازمند کانفیگ رسمی)",
+                    subtitle = "نیازمند PropagationChannelId/SponsorId صادرشده از سوی Psiphon Inc.",
                     selected = settings.engine == EngineType.PSIPHON
                 ) { vm.settingsRepo.update { it.copy(engine = EngineType.PSIPHON) } }
             }
@@ -69,13 +74,13 @@ fun AppSettingsScreen(
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                SettingSwitchRow("Haptics", "Vibration feedback on connect actions", settings.haptics) { v ->
+                SettingSwitchRow("بازخورد لمسی", "لرزش هنگام اتصال و قطع اتصال", settings.haptics) { v ->
                     vm.settingsRepo.update { it.copy(haptics = v) }
                 }
-                SettingSwitchRow("Animations", "Mascot, particles and motion effects", settings.animations) { v ->
+                SettingSwitchRow("انیمیشن‌ها", "شخصیت آلکا، ذرات و جلوه‌های حرکتی", settings.animations) { v ->
                     vm.settingsRepo.update { it.copy(animations = v) }
                 }
-                SettingSwitchRow("Auto-reconnect", "Reconnect after network drops", settings.autoReconnect) { v ->
+                SettingSwitchRow("اتصال مجدد خودکار", "اتصال دوباره پس از قطع‌شدن شبکه", settings.autoReconnect) { v ->
                     vm.settingsRepo.update { it.copy(autoReconnect = v) }
                 }
             }
@@ -88,11 +93,11 @@ fun AppSettingsScreen(
                     Icon(Icons.Filled.Tune, null, tint = AlkaColors.Primary)
                     Spacer(Modifier.size(12.dp))
                     Column {
-                        Text("Advanced network settings", fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-                        Text("MTU, split tunneling, diagnostics, TLS, logs", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                        Text("تنظیمات پیشرفتهٔ شبکه", fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+                        Text("MTU، تقسیم ترافیک، عیب‌یابی، TLS و گزارش‌ها", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                Icon(Icons.Filled.ChevronRight, null, tint = AlkaColors.Muted)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = AlkaColors.Muted)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -102,11 +107,11 @@ fun AppSettingsScreen(
                     Icon(Icons.Filled.Info, null, tint = AlkaColors.Primary)
                     Spacer(Modifier.size(12.dp))
                     Column {
-                        Text("About ALKA VPN", fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-                        Text("Version, engine status, licenses", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                        Text("دربارهٔ ALKA VPN", fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+                        Text("نسخه، وضعیت موتورها و مجوزها", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                Icon(Icons.Filled.ChevronRight, null, tint = AlkaColors.Muted)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = AlkaColors.Muted)
             }
         }
     }
@@ -118,44 +123,57 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth()) { ScreenHeader("About", onBack) }
+        Row(Modifier.fillMaxWidth()) { ScreenHeader("درباره", onBack) }
         Spacer(Modifier.height(16.dp))
         Image(
             painter = painterResource(R.drawable.alka_connected),
-            contentDescription = "ALKA mascot",
+            contentDescription = "شخصیت آلکا",
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(180.dp).clip(CircleShape)
         )
         Spacer(Modifier.height(16.dp))
         Text("ALKA VPN", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
-        Text("Version 1.1", color = AlkaColors.Muted)
+        Text("نسخهٔ ۱.۲", color = AlkaColors.Muted)
         Spacer(Modifier.height(20.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("TOR ENGINE (DEFAULT, FREE)", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("موتور Tor (پیش‌فرض، رایگان)", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Arti + tun2socks — real Tor tunnel",
+                    "Arti + tun2socks — تونل واقعی Tor",
                     fontWeight = FontWeight.Bold, color = AlkaColors.Primary
                 )
                 Text(
-                    "ALKA connects through the free, open Tor network using Arti (the official " +
-                        "Tor client) and hev-socks5-tunnel. No account or credentials needed. " +
-                        "Tor is slower than a commercial VPN and some sites block Tor exits. " +
-                        "CONNECTED is shown only after check.torproject.org confirms the exit.",
+                    "آلکا با استفاده از Arti (کلاینت رسمی Tor) و hev-socks5-tunnel از طریق شبکهٔ " +
+                        "رایگان و باز Tor متصل می‌شود؛ بدون نیاز به حساب کاربری یا اطلاعات ورود. " +
+                        "سرعت Tor از VPNهای تجاری کمتر است و برخی سایت‌ها خروجی‌های Tor را مسدود می‌کنند. " +
+                        "وضعیت «متصل» فقط پس از تأیید خروجی توسط check.torproject.org نمایش داده می‌شود.",
                     color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(12.dp))
-                Text("PSIPHON ENGINE (ALTERNATIVE)", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("موتور V2Ray/Xray (کانفیگ شخصی)", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Not configured — awaiting Psiphon credentials",
+                    "اتصال با کانفیگ شخصی شما",
                     fontWeight = FontWeight.Bold, color = AlkaColors.Primary
                 )
                 Text(
-                    "Psiphon tunneling activates once PropagationChannelId/SponsorId issued by " +
-                        "Psiphon Inc. and the tunnel-core library are added (see README). " +
-                        "The app never fakes a connection.",
+                    "با انتخاب این موتور، آلکا با کانفیگ شخصی شما (لینک اشتراک یا کانفیگ " +
+                        "VLESS/VMess/Trojan) و هستهٔ Xray متصل می‌شود. کانفیگ فقط روی دستگاه " +
+                        "شما ذخیره می‌شود و وضعیت «متصل» فقط پس از برقراری واقعی تونل نمایش داده می‌شود.",
+                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("موتور Psiphon (جایگزین)", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "پیکربندی نشده — در انتظار اطلاعات رسمی Psiphon",
+                    fontWeight = FontWeight.Bold, color = AlkaColors.Primary
+                )
+                Text(
+                    "تونل Psiphon زمانی فعال می‌شود که PropagationChannelId/SponsorId صادرشده از سوی " +
+                        "Psiphon Inc. و کتابخانهٔ tunnel-core افزوده شوند (به README مراجعه کنید). " +
+                        "برنامه هرگز اتصال جعلی نمایش نمی‌دهد.",
                     color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -163,11 +181,11 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("PRIVACY", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("حریم خصوصی", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Settings stay on-device. Logs contain no sensitive data and are never uploaded. " +
-                        "Diagnostics (public IP, DNS, TLS) run only when you tap them.",
+                    "تنظیمات فقط روی دستگاه شما می‌ماند. گزارش‌ها دادهٔ حساسی ندارند و هرگز بارگذاری نمی‌شوند. " +
+                        "عیب‌یابی‌ها (IP عمومی، DNS و TLS) فقط با ضربهٔ شما اجرا می‌شوند.",
                     color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -175,14 +193,15 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("LICENSES", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("مجوزها", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Mascot artwork: original, created for ALKA VPN.\n" +
-                        "Jetpack Compose / AndroidX: Apache License 2.0.\n" +
-                        "Arti (Tor client): MIT / Apache License 2.0.\n" +
-                        "hev-socks5-tunnel: MIT.\n" +
-                        "Psiphon Tunnel Core: GPLv3 (when bundled).",
+                    "تصویر شخصیت آلکا: اثر اصلی، ساخته‌شده برای ALKA VPN.\n" +
+                        "Jetpack Compose / AndroidX: مجوز Apache 2.0.\n" +
+                        "Arti (کلاینت Tor): مجوز MIT / Apache 2.0.\n" +
+                        "hev-socks5-tunnel: مجوز MIT.\n" +
+                        "Xray-core: مجوز MPL 2.0.\n" +
+                        "Psiphon Tunnel Core: مجوز GPLv3 (در صورت همراه‌شدن).",
                     color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
             }

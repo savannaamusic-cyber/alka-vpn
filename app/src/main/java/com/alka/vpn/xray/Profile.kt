@@ -1,0 +1,277 @@
+package com.alka.vpn.xray
+
+import org.json.JSONObject
+import java.net.URLDecoder
+import java.util.Base64
+import java.util.UUID
+
+enum class Protocol { VLESS, VMESS, TROJAN, SHADOWSOCKS }
+
+/** One user-supplied Xray server profile (v2rayNG-style share link). */
+data class Profile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val protocol: Protocol,
+    val address: String,
+    val port: Int,
+    val credential: String, // uuid (vless/vmess) or password (trojan/ss)
+    val network: String = "tcp", // tcp, ws, grpc, httpupgrade, xhttp, kcp, quic
+    val security: String = "none", // none, tls, reality
+    val sni: String = "",
+    val host: String = "",
+    val path: String = "",
+    val flow: String = "",
+    val fingerprint: String = "",
+    val publicKey: String = "",
+    val shortId: String = "",
+    val alterId: Int = 0,
+    val encryption: String = "none", // vless encryption / vmess security (auto, aes-128-gcm...)
+    val method: String = "", // shadowsocks cipher
+    val headerType: String = "none",
+    val alpn: String = "",
+    val allowInsecure: Boolean = false,
+    val subscriptionId: String = ""
+) {
+    fun summary(): String = "${protocol.name.lowercase()} · $address:$port · $network" +
+        if (security != "none") " · $security" else ""
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("name", name); put("protocol", protocol.name)
+        put("address", address); put("port", port); put("credential", credential)
+        put("network", network); put("security", security); put("sni", sni)
+        put("host", host); put("path", path); put("flow", flow)
+        put("fingerprint", fingerprint); put("publicKey", publicKey)
+        put("shortId", shortId); put("alterId", alterId)
+        put("encryption", encryption); put("method", method)
+        put("headerType", headerType); put("alpn", alpn)
+        put("allowInsecure", allowInsecure); put("subscriptionId", subscriptionId)
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): Profile? = runCatching {
+            Profile(
+                id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
+                name = json.optString("name", "سرور"),
+                protocol = Protocol.valueOf(json.optString("protocol", "VLESS")),
+                address = json.optString("address"),
+                port = json.optInt("port", 443),
+                credential = json.optString("credential"),
+                network = json.optString("network", "tcp"),
+                security = json.optString("security", "none"),
+                sni = json.optString("sni"), host = json.optString("host"),
+                path = json.optString("path"), flow = json.optString("flow"),
+                fingerprint = json.optString("fingerprint"),
+                publicKey = json.optString("publicKey"),
+                shortId = json.optString("shortId"),
+                alterId = json.optInt("alterId", 0),
+                encryption = json.optString("encryption", "none"),
+                method = json.optString("method"),
+                headerType = json.optString("headerType", "none"),
+                alpn = json.optString("alpn"),
+                allowInsecure = json.optBoolean("allowInsecure", false),
+                subscriptionId = json.optString("subscriptionId")
+            )
+        }.getOrNull()
+    }
+}
+
+/**
+ * Parser for v2rayNG-style share links: vless://, vmess://, trojan://, ss://.
+ * Pure JVM (java.util.Base64) so it is unit-testable without Android.
+ */
+object LinkParser {
+
+    fun parseMany(text: String, subscriptionId: String = ""): List<Profile> =
+        text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            .mapNotNull { parse(it, subscriptionId) }
+
+    fun parse(link: String, subscriptionId: String = ""): Profile? {
+        val trimmed = link.trim()
+        return runCatching {
+            when {
+                trimmed.startsWith("vless://", true) ->
+                    parseUriStyle(trimmed, Protocol.VLESS, subscriptionId)
+                trimmed.startsWith("trojan://", true) ->
+                    parseUriStyle(trimmed, Protocol.TROJAN, subscriptionId)
+                trimmed.startsWith("vmess://", true) ->
+                    parseVmess(trimmed, subscriptionId)
+                trimmed.startsWith("ss://", true) ->
+                    parseShadowsocks(trimmed, subscriptionId)
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    /** Decode a subscription body: base64 (maybe url-safe, maybe plain lines). */
+    fun parseSubscriptionBody(body: String, subscriptionId: String): List<Profile> {
+        val direct = parseMany(body, subscriptionId)
+        if (direct.isNotEmpty()) return direct
+        val cleaned = body.trim().replace("\n", "").replace("\r", "")
+        val decoded = decodeBase64(cleaned) ?: return emptyList()
+        return parseMany(decoded, subscriptionId)
+    }
+
+    // --- vless / trojan -------------------------------------------------------
+
+    private fun parseUriStyle(link: String, protocol: Protocol, subId: String): Profile? {
+        val (main, fragment) = splitFragment(link)
+        val afterScheme = main.substringAfter("://")
+        val atIndex = afterScheme.lastIndexOf('@')
+        if (atIndex <= 0) return null
+        val credential = urlDecode(afterScheme.substring(0, atIndex))
+        val hostPortQuery = afterScheme.substring(atIndex + 1)
+        val (hostPort, query) = splitQuery(hostPortQuery)
+        val (address, port) = parseHostPort(hostPort) ?: return null
+        val params = parseQuery(query)
+        val network = normalizeNetwork(params["type"] ?: "tcp")
+        val security = (params["security"] ?: if (protocol == Protocol.TROJAN) "tls" else "none")
+            .lowercase()
+        return Profile(
+            name = fragment.ifBlank { "$address:$port" },
+            protocol = protocol,
+            address = address, port = port, credential = credential,
+            network = network, security = security,
+            sni = params["sni"] ?: params["peer"] ?: "",
+            host = params["host"] ?: "",
+            path = params["path"] ?: params["serviceName"] ?: "",
+            flow = params["flow"] ?: "",
+            fingerprint = params["fp"] ?: "",
+            publicKey = params["pbk"] ?: "",
+            shortId = params["sid"] ?: "",
+            encryption = params["encryption"] ?: "none",
+            headerType = params["headerType"] ?: "none",
+            alpn = params["alpn"] ?: "",
+            allowInsecure = params["allowInsecure"] == "1" || params["allowInsecure"] == "true",
+            subscriptionId = subId
+        )
+    }
+
+    // --- vmess ----------------------------------------------------------------
+
+    private fun parseVmess(link: String, subId: String): Profile? {
+        val payload = link.substringAfter("://").substringBefore("#").trim()
+        val jsonText = decodeBase64(payload) ?: return null
+        val json = JSONObject(jsonText)
+        val address = json.optString("add").ifBlank { return null }
+        val port = json.optString("port").toIntOrNull() ?: json.optInt("port", 0)
+        if (port <= 0) return null
+        val tls = json.optString("tls").lowercase()
+        return Profile(
+            name = json.optString("ps").ifBlank { "$address:$port" },
+            protocol = Protocol.VMESS,
+            address = address, port = port,
+            credential = json.optString("id"),
+            network = normalizeNetwork(json.optString("net", "tcp")),
+            security = if (tls == "tls" || tls == "reality") tls else "none",
+            sni = json.optString("sni"),
+            host = json.optString("host"),
+            path = json.optString("path"),
+            fingerprint = json.optString("fp"),
+            publicKey = json.optString("pbk"),
+            shortId = json.optString("sid"),
+            alterId = json.optString("aid").toIntOrNull() ?: json.optInt("aid", 0),
+            encryption = json.optString("scy", "auto").ifBlank { "auto" },
+            headerType = json.optString("type", "none").ifBlank { "none" },
+            alpn = json.optString("alpn"),
+            subscriptionId = subId
+        )
+    }
+
+    // --- shadowsocks ----------------------------------------------------------
+
+    private fun parseShadowsocks(link: String, subId: String): Profile? {
+        val (main, fragment) = splitFragment(link)
+        val body = main.substringAfter("://")
+        // SIP002: ss://base64(method:password)@host:port/?plugin=...
+        // Legacy: ss://base64(method:password@host:port)
+        val (method, password, hostPort) = if (body.contains("@")) {
+            val atIndex = body.lastIndexOf('@')
+            val userInfo = body.substring(0, atIndex)
+            val decoded = decodeBase64(userInfo) ?: urlDecode(userInfo)
+            val colon = decoded.indexOf(':')
+            if (colon <= 0) return null
+            Triple(
+                decoded.substring(0, colon), decoded.substring(colon + 1),
+                body.substring(atIndex + 1).substringBefore("?").substringBefore("/")
+            )
+        } else {
+            val decoded = decodeBase64(body.substringBefore("?")) ?: return null
+            val atIndex = decoded.lastIndexOf('@')
+            if (atIndex <= 0) return null
+            val userInfo = decoded.substring(0, atIndex)
+            val colon = userInfo.indexOf(':')
+            if (colon <= 0) return null
+            Triple(
+                userInfo.substring(0, colon), userInfo.substring(colon + 1),
+                decoded.substring(atIndex + 1)
+            )
+        }
+        val (address, port) = parseHostPort(hostPort) ?: return null
+        return Profile(
+            name = fragment.ifBlank { "$address:$port" },
+            protocol = Protocol.SHADOWSOCKS,
+            address = address, port = port, credential = password,
+            method = method, subscriptionId = subId
+        )
+    }
+
+    // --- helpers --------------------------------------------------------------
+
+    private fun normalizeNetwork(raw: String): String = when (raw.lowercase()) {
+        "tcp", "raw" -> "tcp"
+        "ws", "websocket" -> "ws"
+        "grpc" -> "grpc"
+        "httpupgrade" -> "httpupgrade"
+        "xhttp", "splithttp" -> "xhttp"
+        "kcp", "mkcp" -> "kcp"
+        "quic" -> "quic"
+        "h2", "http" -> "http"
+        else -> raw.lowercase()
+    }
+
+    private fun splitFragment(link: String): Pair<String, String> {
+        val idx = link.indexOf('#')
+        return if (idx < 0) link to ""
+        else link.substring(0, idx) to urlDecode(link.substring(idx + 1))
+    }
+
+    private fun splitQuery(s: String): Pair<String, String> {
+        val idx = s.indexOf('?')
+        return if (idx < 0) s.substringBefore("/") to ""
+        else s.substring(0, idx).substringBefore("/") to s.substring(idx + 1)
+    }
+
+    private fun parseHostPort(hostPort: String): Pair<String, Int>? {
+        val hp = hostPort.trim().removeSuffix("/")
+        if (hp.startsWith("[")) { // IPv6 literal
+            val close = hp.indexOf(']')
+            if (close < 0) return null
+            val address = hp.substring(1, close)
+            val port = hp.substring(close + 1).removePrefix(":").toIntOrNull() ?: return null
+            return address to port
+        }
+        val colon = hp.lastIndexOf(':')
+        if (colon <= 0) return null
+        val port = hp.substring(colon + 1).toIntOrNull() ?: return null
+        return hp.substring(0, colon) to port
+    }
+
+    private fun parseQuery(query: String): Map<String, String> {
+        if (query.isBlank()) return emptyMap()
+        return query.split('&').mapNotNull { pair ->
+            val eq = pair.indexOf('=')
+            if (eq < 0) null
+            else urlDecode(pair.substring(0, eq)) to urlDecode(pair.substring(eq + 1))
+        }.toMap()
+    }
+
+    private fun urlDecode(s: String): String =
+        runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+
+    fun decodeBase64(raw: String): String? {
+        val cleaned = raw.trim().replace("-", "+").replace("_", "/")
+        val padded = cleaned + "=".repeat((4 - cleaned.length % 4) % 4)
+        return runCatching { String(Base64.getDecoder().decode(padded), Charsets.UTF_8) }
+            .getOrNull()
+    }
+}

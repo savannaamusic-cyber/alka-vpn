@@ -8,27 +8,45 @@ import com.alka.vpn.engine.EngineState
 import com.alka.vpn.engine.PsiphonEngine
 import com.alka.vpn.engine.TorEngine
 import com.alka.vpn.engine.VpnEngine
+import com.alka.vpn.engine.XrayEngine
 import com.alka.vpn.monitor.NetworkMonitor
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.EngineType
 import com.alka.vpn.settings.SettingsRepository
+import com.alka.vpn.xray.LinkParser
+import com.alka.vpn.xray.Profile
+import com.alka.vpn.xray.ProfileStore
+import com.alka.vpn.xray.Subscription
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settingsRepo = SettingsRepository(app)
     val settings: StateFlow<AppSettings> = settingsRepo.settings
 
+    val profileStore = ProfileStore(app)
+    val profiles: StateFlow<List<Profile>> = profileStore.profiles
+    val subscriptions: StateFlow<List<Subscription>> = profileStore.subscriptions
+    val selectedProfileId: StateFlow<String?> = profileStore.selectedId
+
     private val torEngine: VpnEngine = TorEngine(app)
+    private val xrayEngine = XrayEngine(app, profileStore)
     private val psiphonEngine: VpnEngine = PsiphonEngine(app)
 
-    /** Engine selected in settings (Tor by default — free and open). */
     val engine: VpnEngine
-        get() = if (settings.value.engine == EngineType.TOR) torEngine else psiphonEngine
+        get() = when (settings.value.engine) {
+            EngineType.TOR -> torEngine
+            EngineType.XRAY -> xrayEngine
+            EngineType.PSIPHON -> psiphonEngine
+        }
 
     private val _engineState = MutableStateFlow<EngineState>(EngineState.Disconnected)
     val engineState: StateFlow<EngineState> = _engineState.asStateFlow()
@@ -36,6 +54,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
 
     private val _durationSec = MutableStateFlow(0L)
     val durationSec: StateFlow<Long> = _durationSec.asStateFlow()
@@ -45,13 +66,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _upSpeed = MutableStateFlow<Long?>(null)
     val upSpeed: StateFlow<Long?> = _upSpeed.asStateFlow()
 
+    /** Real measured delay per profile id (ms); -1 = failed. */
+    private val _pingResults = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val pingResults: StateFlow<Map<String, Long>> = _pingResults.asStateFlow()
+    private val _pinging = MutableStateFlow<Set<String>>(emptySet())
+    val pinging: StateFlow<Set<String>> = _pinging.asStateFlow()
+
     private var statsJob: Job? = null
 
     init {
         LogStore.log("app", "ALKA VPN started")
-        // Mirror the selected engine's real state into one flow for the UI.
         viewModelScope.launch {
             torEngine.state.collect { if (settings.value.engine == EngineType.TOR) _engineState.value = it }
+        }
+        viewModelScope.launch {
+            xrayEngine.state.collect { if (settings.value.engine == EngineType.XRAY) _engineState.value = it }
         }
         viewModelScope.launch {
             psiphonEngine.state.collect { if (settings.value.engine == EngineType.PSIPHON) _engineState.value = it }
@@ -74,12 +103,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onConnectTap() {
         when (engineState.value) {
             is EngineState.Connected -> viewModelScope.launch { engine.disconnect() }
-            EngineState.Connecting, EngineState.Disconnecting -> Unit // prevent double-tap races
+            EngineState.Connecting, EngineState.Disconnecting -> Unit
             else -> viewModelScope.launch { engine.connect(settings.value) }
         }
     }
 
     fun dismissError() { _errorMessage.value = null }
+    fun dismissNotice() { _notice.value = null }
+
+    // --- Xray profiles --------------------------------------------------------
+
+    fun importLinks(text: String) {
+        val parsed = LinkParser.parseMany(text)
+        if (parsed.isEmpty()) {
+            _notice.value = "لینک معتبری پیدا نشد. لینک باید با vless:// یا vmess:// یا trojan:// یا ss:// شروع بشه."
+            return
+        }
+        val added = profileStore.addAll(parsed)
+        LogStore.log("xray", "Imported $added profile(s)")
+        _notice.value = "$added کانفیگ اضافه شد ✅"
+        if (settings.value.engine != EngineType.XRAY) {
+            settingsRepo.update { it.copy(engine = EngineType.XRAY) }
+        }
+    }
+
+    fun selectProfile(id: String) {
+        profileStore.select(id)
+        if (settings.value.engine != EngineType.XRAY) {
+            settingsRepo.update { it.copy(engine = EngineType.XRAY) }
+        }
+    }
+
+    fun deleteProfile(id: String) = profileStore.delete(id)
+
+    fun pingProfile(profile: Profile) {
+        if (profile.id in _pinging.value) return
+        _pinging.value = _pinging.value + profile.id
+        viewModelScope.launch {
+            val result = runCatching {
+                xrayEngine.measureProfileDelay(profile, settings.value)
+            }.getOrDefault(-1L)
+            _pingResults.value = _pingResults.value + (profile.id to result)
+            _pinging.value = _pinging.value - profile.id
+            LogStore.log("xray", "Ping ${profile.name}: ${if (result >= 0) "${result}ms" else "failed"}")
+        }
+    }
+
+    fun pingAll() = profiles.value.forEach { pingProfile(it) }
+
+    fun addSubscription(name: String, url: String) {
+        val sub = Subscription(name = name.ifBlank { "اشتراک" }, url = url.trim())
+        profileStore.addSubscription(sub)
+        updateSubscription(sub)
+    }
+
+    fun updateSubscription(sub: Subscription) {
+        viewModelScope.launch {
+            try {
+                val body = withContext(Dispatchers.IO) { fetchUrl(sub.url) }
+                val parsed = LinkParser.parseSubscriptionBody(body, sub.id)
+                if (parsed.isEmpty()) {
+                    _notice.value = "اشتراک «${sub.name}» کانفیگ معتبری نداشت."
+                } else {
+                    profileStore.replaceSubscriptionProfiles(sub.id, parsed)
+                    LogStore.log("xray", "Subscription ${sub.name}: ${parsed.size} profile(s)")
+                    _notice.value = "اشتراک «${sub.name}» به‌روز شد: ${parsed.size} کانفیگ ✅"
+                }
+            } catch (e: Exception) {
+                LogStore.log("xray", "Subscription update failed: ${e.message}")
+                _notice.value = "به‌روزرسانی اشتراک ناموفق بود: ${e.message ?: "خطای شبکه"}"
+            }
+        }
+    }
+
+    fun deleteSubscription(id: String) = profileStore.deleteSubscription(id)
+
+    private fun fetchUrl(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 15_000
+        conn.setRequestProperty("User-Agent", "ALKA-VPN/1.2")
+        try {
+            if (conn.responseCode !in 200..299) {
+                throw IllegalStateException("HTTP ${conn.responseCode}")
+            }
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    // --- stats ----------------------------------------------------------------
 
     private fun startStats(sinceEpochMs: Long) {
         statsJob?.cancel()

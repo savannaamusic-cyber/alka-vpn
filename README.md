@@ -52,8 +52,30 @@ open to anyone — no account, no credentials:
 - Expect slower speeds than a commercial VPN, and some sites block Tor
   exit relays. First bootstrap can take up to a minute.
 
-Pick the engine in **Settings → VPN engine**: *Tor (free)* is the default;
-*Psiphon* remains available as an alternative (below).
+Pick the engine in **تنظیمات → موتور VPN**: *Tor (رایگان)* is the default;
+*V2Ray/Xray* uses your own configs; *Psiphon* remains an alternative (below).
+
+## V2Ray / Xray engine (v1.2 — bring your own config)
+
+A v2rayNG-style section (**کانفیگ‌ها** tab) powered by real **Xray-core**
+via [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)
+(`libv2ray.aar`, pinned release downloaded in CI into `app/libs/`):
+
+- Import share links from clipboard or paste: `vless://`, `vmess://`,
+  `trojan://`, `ss://` (incl. REALITY, WS/gRPC/HTTPUpgrade/XHTTP, TLS).
+- Subscription URLs (base64 list) with add/update; profiles persist locally.
+- Real per-server ping via `measureOutboundDelay`; no bundled/fake servers —
+  you add your own config or subscription.
+- Xray runs a local SOCKS5 inbound; hev tun2socks forwards the TUN into it
+  (same data plane as Tor). CONNECTED only after `measureDelay` through the
+  tunnel succeeds; exit IP is fetched through the tunnel.
+
+## Persian UI + water-glass button (v1.2)
+
+Full Persian RTL interface with Vazirmatn font. The connect button is a
+**glass of water**: it fills with animated water while connecting and turns
+green when connected, while the crocodile mascot walks/swims inside the
+glass. Launcher icon is the **ALKA VPN** wordmark.
 
 > Renamed from CROCO VPN to **ALKA VPN** in v1.1; `applicationId` is now
 > `com.alka.vpn`, so it installs as a new app alongside any old build.
@@ -159,3 +181,11 @@ signing is included.
 - TLS certificate validation is never bypassed.
 - Licenses: Arti MIT/Apache-2.0, hev-socks5-tunnel MIT, AndroidX Apache-2.0.
   Psiphon Tunnel Core is GPLv3 *only if* you bundle it.
+
+## Licenses
+
+- Xray-core: MPL-2.0. AndroidLibXrayLite: see its repository.
+- hev-socks5-tunnel: MIT. Arti / arti-mobile: MIT OR Apache-2.0.
+- Vazirmatn font: SIL Open Font License.
+- Psiphon tunnel core (not bundled): GPL-3.0; using the Psiphon network
+  requires credentials from Psiphon Inc. (sponsor@psiphon.ca).

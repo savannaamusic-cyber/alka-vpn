@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class DnsMode { AUTO, CUSTOM, DOH, DOT }
 enum class SplitMode { OFF, INCLUDE, EXCLUDE }
 
-/** Tunnel engine. TOR is free/open; PSIPHON needs credentials from Psiphon Inc. */
-enum class EngineType { TOR, PSIPHON }
+/** Tunnel engine. TOR free/open; XRAY user configs; PSIPHON needs Psiphon Inc. credentials. */
+enum class EngineType { TOR, XRAY, PSIPHON }
 
 data class AppSettings(
     val engine: EngineType = EngineType.TOR,
@@ -38,8 +38,8 @@ data class AppSettings(
     }
 
     fun dnsSummary(): String = when (dnsMode) {
-        DnsMode.AUTO -> "Automatic ($dnsProvider)"
-        DnsMode.CUSTOM -> "Custom $customDnsPrimary"
+        DnsMode.AUTO -> "خودکار ($dnsProvider)"
+        DnsMode.CUSTOM -> "دستی $customDnsPrimary"
         DnsMode.DOH -> "DoH ${dohUrl.removePrefix("https://").substringBefore("/")}"
         DnsMode.DOT -> "DoT $dotHost"
     }

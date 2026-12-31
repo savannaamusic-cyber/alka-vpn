@@ -1,0 +1,110 @@
+package com.alka.vpn.xray
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class Subscription(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val url: String
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("name", name); put("url", url)
+    }
+    companion object {
+        fun fromJson(json: JSONObject): Subscription? = runCatching {
+            Subscription(
+                id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
+                name = json.optString("name", "اشتراک"),
+                url = json.optString("url")
+            )
+        }.getOrNull()
+    }
+}
+
+/** Persisted Xray profiles + subscriptions (user-supplied only, no bundled servers). */
+class ProfileStore(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences("alka_profiles", Context.MODE_PRIVATE)
+
+    private val _profiles = MutableStateFlow(loadProfiles())
+    val profiles: StateFlow<List<Profile>> = _profiles.asStateFlow()
+
+    private val _subscriptions = MutableStateFlow(loadSubscriptions())
+    val subscriptions: StateFlow<List<Subscription>> = _subscriptions.asStateFlow()
+
+    private val _selectedId = MutableStateFlow(prefs.getString("selectedId", null))
+    val selectedId: StateFlow<String?> = _selectedId.asStateFlow()
+
+    fun selected(): Profile? =
+        _profiles.value.firstOrNull { it.id == _selectedId.value } ?: _profiles.value.firstOrNull()
+
+    fun select(id: String) {
+        _selectedId.value = id
+        prefs.edit().putString("selectedId", id).apply()
+    }
+
+    fun addAll(newProfiles: List<Profile>): Int {
+        if (newProfiles.isEmpty()) return 0
+        val merged = _profiles.value + newProfiles
+        saveProfiles(merged)
+        if (_selectedId.value == null) select(newProfiles.first().id)
+        return newProfiles.size
+    }
+
+    fun replaceSubscriptionProfiles(subscriptionId: String, newProfiles: List<Profile>) {
+        val kept = _profiles.value.filter { it.subscriptionId != subscriptionId }
+        saveProfiles(kept + newProfiles)
+        if (selected() == null && newProfiles.isNotEmpty()) select(newProfiles.first().id)
+    }
+
+    fun delete(id: String) {
+        saveProfiles(_profiles.value.filter { it.id != id })
+        if (_selectedId.value == id) {
+            val next = _profiles.value.firstOrNull()
+            _selectedId.value = next?.id
+            prefs.edit().putString("selectedId", next?.id).apply()
+        }
+    }
+
+    fun addSubscription(subscription: Subscription) {
+        val next = _subscriptions.value + subscription
+        _subscriptions.value = next
+        saveSubscriptions(next)
+    }
+
+    fun deleteSubscription(id: String) {
+        val next = _subscriptions.value.filter { it.id != id }
+        _subscriptions.value = next
+        saveSubscriptions(next)
+        saveProfiles(_profiles.value.filter { it.subscriptionId != id })
+    }
+
+    private fun loadProfiles(): List<Profile> = runCatching {
+        val array = JSONArray(prefs.getString("profiles", "[]"))
+        (0 until array.length()).mapNotNull { Profile.fromJson(array.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
+    private fun loadSubscriptions(): List<Subscription> = runCatching {
+        val array = JSONArray(prefs.getString("subscriptions", "[]"))
+        (0 until array.length()).mapNotNull { Subscription.fromJson(array.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
+    private fun saveProfiles(list: List<Profile>) {
+        _profiles.value = list
+        val array = JSONArray()
+        list.forEach { array.put(it.toJson()) }
+        prefs.edit().putString("profiles", array.toString()).apply()
+    }
+
+    private fun saveSubscriptions(list: List<Subscription>) {
+        val array = JSONArray()
+        list.forEach { array.put(it.toJson()) }
+        prefs.edit().putString("subscriptions", array.toString()).apply()
+    }
+}

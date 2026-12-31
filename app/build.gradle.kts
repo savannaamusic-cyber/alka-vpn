@@ -12,8 +12,8 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Arti + hev-socks5-tunnel ship these ABIs
         ndk {
@@ -55,6 +55,10 @@ dependencies {
     // Arti: official Tor client (Rust) for Android, via Guardian Project maven.
     // hev-socks5-tunnel native lib is built in CI into src/main/jniLibs.
     implementation("org.torproject:arti-mobile:1.7.0.1")
+    // Xray-core via AndroidLibXrayLite; AAR downloaded in CI into app/libs
+    // (pinned release, see .github/workflows/android.yml). For local builds,
+    // download libv2ray.aar from the same release into app/libs/.
+    implementation(files("libs/libv2ray.aar"))
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")

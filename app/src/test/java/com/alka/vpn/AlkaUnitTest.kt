@@ -6,6 +6,9 @@ import com.alka.vpn.engine.PsiphonEngine
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.DnsMode
 import com.alka.vpn.settings.EngineType
+import com.alka.vpn.xray.LinkParser
+import com.alka.vpn.xray.Protocol
+import com.alka.vpn.xray.XrayConfig
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,5 +80,84 @@ class AlkaUnitTest {
             configProvider = { """{"PropagationChannelId":"ABC123","SponsorId":"XYZ789"}""" }
         )
         assertTrue(engine.isConfigured())
+    }
+
+    @Test
+    fun parser_vlessReality() {
+        val p = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443" +
+                "?security=reality&encryption=none&pbk=PUBLICKEY&sid=ab12&fp=chrome" +
+                "&sni=www.microsoft.com&type=tcp&flow=xtls-rprx-vision#Germany%201"
+        )!!
+        assertEquals(Protocol.VLESS, p.protocol)
+        assertEquals("Germany 1", p.name)
+        assertEquals("de.example.com", p.address)
+        assertEquals(443, p.port)
+        assertEquals("reality", p.security)
+        assertEquals("PUBLICKEY", p.publicKey)
+        assertEquals("ab12", p.shortId)
+        assertEquals("xtls-rprx-vision", p.flow)
+    }
+
+    @Test
+    fun parser_vmessWsTls() {
+        val p = LinkParser.parse("vmess://eyJ2IjogIjIiLCAicHMiOiAiVk1lc3MgU2VydmVyIiwgImFkZCI6ICJ2bS5leGFtcGxlLmNvbSIsICJwb3J0IjogIjQ0MyIsICJpZCI6ICIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCAiYWlkIjogIjAiLCAic2N5IjogImF1dG8iLCAibmV0IjogIndzIiwgInR5cGUiOiAibm9uZSIsICJob3N0IjogImNkbi5leGFtcGxlLmNvbSIsICJwYXRoIjogIi93cyIsICJ0bHMiOiAidGxzIiwgInNuaSI6ICJzbmkuZXhhbXBsZS5jb20iLCAiZnAiOiAiY2hyb21lIn0=")!!
+        assertEquals(Protocol.VMESS, p.protocol)
+        assertEquals("VMess Server", p.name)
+        assertEquals("vm.example.com", p.address)
+        assertEquals("ws", p.network)
+        assertEquals("tls", p.security)
+        assertEquals("cdn.example.com", p.host)
+        assertEquals("/ws", p.path)
+    }
+
+    @Test
+    fun parser_trojan() {
+        val p = LinkParser.parse(
+            "trojan://my-pass@tr.example.com:8443?sni=tr.example.com&type=grpc&serviceName=gun#Trojan%20X"
+        )!!
+        assertEquals(Protocol.TROJAN, p.protocol)
+        assertEquals("my-pass", p.credential)
+        assertEquals(8443, p.port)
+        assertEquals("tls", p.security)
+        assertEquals("grpc", p.network)
+        assertEquals("gun", p.path)
+    }
+
+    @Test
+    fun parser_shadowsocksSip002() {
+        val p = LinkParser.parse("ss://YWVzLTI1Ni1nY206bXktcGFzc3dvcmQ@ss.example.com:8388#SS%20One")!!
+        assertEquals(Protocol.SHADOWSOCKS, p.protocol)
+        assertEquals("aes-256-gcm", p.method)
+        assertEquals("my-password", p.credential)
+        assertEquals(8388, p.port)
+    }
+
+    @Test
+    fun parser_subscriptionBase64() {
+        val list = LinkParser.parseSubscriptionBody("dmxlc3M6Ly8xMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTVAYS5leGFtcGxlLmNvbTo0NDM/c2VjdXJpdHk9dGxzJnR5cGU9d3MmaG9zdD1oLmV4YW1wbGUuY29tJnBhdGg9JTJGd3MjU3ViJTIwT25lCnRyb2phbjovL3NlY3JldEBiLmV4YW1wbGUuY29tOjg0NDM/c25pPWIuZXhhbXBsZS5jb20jU3ViJTIwVHdvCg==", "sub1")
+        assertEquals(2, list.size)
+        assertEquals("Sub One", list[0].name)
+        assertEquals(Protocol.TROJAN, list[1].protocol)
+        assertEquals("sub1", list[0].subscriptionId)
+    }
+
+    @Test
+    fun parser_rejectsGarbage() {
+        assertEquals(null, LinkParser.parse("https://example.com"))
+        assertEquals(null, LinkParser.parse("vless://no-at-sign"))
+        assertTrue(LinkParser.parseMany("hello\nworld").isEmpty())
+    }
+
+    @Test
+    fun xrayConfig_containsSocksAndOutbound() {
+        val p = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls&sni=de.example.com#DE"
+        )!!
+        val config = XrayConfig.build(p, listOf("1.1.1.1"))
+        assertTrue(config.contains("\"protocol\":\"socks\""))
+        assertTrue(config.contains("\"protocol\":\"vless\""))
+        assertTrue(config.contains("de.example.com"))
+        assertTrue(config.contains("10808"))
     }
 }

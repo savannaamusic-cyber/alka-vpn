@@ -56,6 +56,17 @@ jobs:
           done
           ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libhev-socks5-tunnel.so
 
+      # Xray-core (AndroidLibXrayLite, MPL-2.0 core) pinned release AAR.
+      - name: Download libv2ray AAR
+        env:
+          LIBV2RAY_TAG: v26.12.31
+        run: |
+          set -eux
+          mkdir -p app/libs
+          curl -fL -o app/libs/libv2ray.aar \
+            "https://github.com/2dust/AndroidLibXrayLite/releases/download/$LIBV2RAY_TAG/libv2ray.aar"
+          ls -lh app/libs/libv2ray.aar
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 

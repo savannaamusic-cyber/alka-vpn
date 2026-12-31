@@ -62,7 +62,7 @@ fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = text.uppercase(),
+        text = text, // Persian has no uppercase; never transform
         style = MaterialTheme.typography.labelLarge,
         color = AlkaColors.Primary,
         modifier = modifier.padding(vertical = 8.dp)
@@ -72,11 +72,11 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun StatusPill(state: EngineState) {
     val (label, color) = when (state) {
-        is EngineState.Connected -> "CONNECTED" to AlkaColors.Primary
-        EngineState.Connecting -> "CONNECTING" to Color(0xFFFFC107)
-        EngineState.Disconnecting -> "DISCONNECTING" to Color(0xFFFFC107)
-        is EngineState.Error -> "ERROR" to AlkaColors.Error
-        EngineState.Disconnected -> "DISCONNECTED" to AlkaColors.Muted
+        is EngineState.Connected -> "متصل" to AlkaColors.Primary
+        EngineState.Connecting -> "در حال اتصال" to Color(0xFFFFC107)
+        EngineState.Disconnecting -> "در حال قطع" to Color(0xFFFFC107)
+        is EngineState.Error -> "خطا" to AlkaColors.Error
+        EngineState.Disconnected -> "قطع" to AlkaColors.Muted
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -220,18 +220,18 @@ fun ConnectButton(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = when (state) {
-                    is EngineState.Connected -> "CONNECTED"
-                    EngineState.Connecting -> "CONNECTING"
-                    EngineState.Disconnecting -> "DISCONNECTING"
-                    else -> "CONNECT"
+                    is EngineState.Connected -> "متصل"
+                    EngineState.Connecting -> "در حال اتصال…"
+                    EngineState.Disconnecting -> "در حال قطع…"
+                    else -> "اتصال"
                 },
                 color = AlkaColors.TextPrimary,
                 fontWeight = FontWeight.Black,
                 fontSize = 15.sp,
-                letterSpacing = 2.sp
+                letterSpacing = 0.sp // Persian script breaks with tracking
             )
             Text(
-                text = if (connected) "Tap to disconnect" else "Tap to connect",
+                text = if (connected) "برای قطع ضربه بزنید" else "برای اتصال ضربه بزنید",
                 color = AlkaColors.Muted,
                 fontSize = 11.sp
             )

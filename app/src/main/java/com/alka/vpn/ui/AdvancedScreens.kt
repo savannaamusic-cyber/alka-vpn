@@ -21,7 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
 fun ScreenHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AlkaColors.TextPrimary)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = AlkaColors.TextPrimary)
         }
         Text(title, style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
     }
@@ -94,7 +94,7 @@ private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
                 Text(title, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
                 Text(subtitle, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
             }
-            Icon(Icons.Filled.ChevronRight, null, tint = AlkaColors.Muted)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = AlkaColors.Muted)
         }
     }
 }
@@ -122,21 +122,21 @@ fun AdvancedScreen(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        ScreenHeader("Advanced", onBack)
+        ScreenHeader("تنظیمات پیشرفته", onBack)
         Spacer(Modifier.height(12.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("NETWORK", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("شبکه", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
-                Text("Transport: ${NetworkMonitor.transportName(context)}", color = AlkaColors.TextPrimary)
-                Text("IPv4: ${ip.ipv4 ?: "not assigned"}", color = AlkaColors.TextPrimary)
-                Text("IPv6: ${ip.ipv6 ?: "not assigned"}", color = AlkaColors.TextPrimary)
-                Text("Interface: ${ip.interfaceName ?: "—"}", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                Text("نوع اتصال: ${NetworkMonitor.transportName(context)}", color = AlkaColors.TextPrimary)
+                Text("IPv4: ${ip.ipv4 ?: "تخصیص نیافته"}", color = AlkaColors.TextPrimary)
+                Text("IPv6: ${ip.ipv6 ?: "تخصیص نیافته"}", color = AlkaColors.TextPrimary)
+                Text("رابط شبکه: ${ip.interfaceName ?: "—"}", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
-        SectionTitle("Tunnel")
+        SectionTitle("تونل")
         val mtuValue = mtuText.toIntOrNull()
         val mtuValid = mtuValue != null && DnsValidation.isValidMtu(mtuValue)
         AlkaTextField(
@@ -147,9 +147,9 @@ fun AdvancedScreen(
                     if (DnsValidation.isValidMtu(parsed)) vm.settingsRepo.update { it.copy(mtu = parsed) }
                 }
             },
-            label = "MTU (1280–1500)",
+            label = "MTU (۱۲۸۰ تا ۱۵۰۰)",
             isError = !mtuValid,
-            supportingText = if (!mtuValid) "MTU must be between 1280 and 1500" else "Applied to the TUN interface"
+            supportingText = if (!mtuValid) "مقدار MTU باید بین ۱۲۸۰ تا ۱۵۰۰ باشد" else "روی رابط TUN اعمال می‌شود"
         )
         Spacer(Modifier.height(10.dp))
         val timeoutValue = timeoutText.toIntOrNull()
@@ -162,43 +162,43 @@ fun AdvancedScreen(
                     if (parsed in 5..180) vm.settingsRepo.update { it.copy(connectTimeoutSec = parsed) }
                 }
             },
-            label = "Connection timeout (seconds)",
+            label = "مهلت اتصال (ثانیه)",
             isError = !timeoutValid,
-            supportingText = if (!timeoutValid) "Between 5 and 180 seconds" else null
+            supportingText = if (!timeoutValid) "بین ۵ تا ۱۸۰ ثانیه" else null
         )
         SettingSwitchRow(
-            "Auto-reconnect", "Reconnect automatically after network drops",
+            "اتصال مجدد خودکار", "اتصال دوباره به‌صورت خودکار پس از قطع‌شدن شبکه",
             settings.autoReconnect
         ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
 
-        SectionTitle("Proxy (engine-dependent)")
+        SectionTitle("پروکسی (وابسته به موتور)")
         AlkaTextField(
             value = settings.proxyHost,
             onValueChange = { v -> vm.settingsRepo.update { it.copy(proxyHost = v.trim()) } },
-            label = "Proxy host",
-            supportingText = "Stored only — applied only if the tunnel engine supports it"
+            label = "میزبان پروکسی",
+            supportingText = "فقط ذخیره می‌شود و تنها در صورت پشتیبانی موتور تونل اعمال خواهد شد"
         )
         Spacer(Modifier.height(10.dp))
         AlkaTextField(
             value = settings.proxyPort,
             onValueChange = { v -> vm.settingsRepo.update { it.copy(proxyPort = v.filter { it.isDigit() }.take(5)) } },
-            label = "Proxy port"
+            label = "پورت پروکسی"
         )
 
-        SectionTitle("Tools")
-        NavRow("Split tunneling", "Choose which apps use the tunnel", onOpenSplit)
-        NavRow("Network diagnostics", "Connectivity, public IP, DNS timing", onOpenDiagnostics)
-        NavRow("Connection logs", "In-app event log (no sensitive data)", onOpenLogs)
+        SectionTitle("ابزارها")
+        NavRow("تقسیم ترافیک", "انتخاب برنامه‌هایی که از تونل استفاده می‌کنند", onOpenSplit)
+        NavRow("عیب‌یابی شبکه", "اتصال، IP عمومی و زمان پاسخ DNS", onOpenDiagnostics)
+        NavRow("گزارش‌های اتصال", "گزارش رویدادهای داخل برنامه (بدون دادهٔ حساس)", onOpenLogs)
 
-        SectionTitle("VPN permission")
+        SectionTitle("مجوز VPN")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    if (vpnPermissionGranted) "VPN permission granted" else "VPN permission not granted yet",
+                    if (vpnPermissionGranted) "مجوز VPN داده شده است" else "مجوز VPN هنوز داده نشده است",
                     fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary
                 )
                 Text(
-                    "Android asks once before any app can create a VPN interface.",
+                    "اندروید پیش از ساخت رابط VPN توسط هر برنامه، یک‌بار از شما اجازه می‌گیرد.",
                     color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                 )
                 if (!vpnPermissionGranted) {
@@ -207,22 +207,22 @@ fun AdvancedScreen(
                         onClick = onRequestVpnPermission,
                         colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
                         shape = RoundedCornerShape(50)
-                    ) { Text("Grant VPN permission", fontWeight = FontWeight.Bold) }
+                    ) { Text("دادن مجوز VPN", fontWeight = FontWeight.Bold) }
                 }
             }
         }
 
-        SectionTitle("TLS diagnostics")
+        SectionTitle("عیب‌یابی TLS")
         Text(
-            "Performs a real TLS handshake with full certificate validation. " +
-                "ALKA never bypasses validation or impersonates domains.",
+            "یک دست‌دهی واقعی TLS با اعتبارسنجی کامل گواهی انجام می‌دهد. " +
+                "آلکا هرگز اعتبارسنجی را دور نمی‌زند و خود را جای دامنه‌ای جا نمی‌زند.",
             color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
         AlkaTextField(
             value = tlsHost,
             onValueChange = { tlsHost = it.trim() },
-            label = "Hostname",
+            label = "نام میزبان",
             isError = tlsHost.isNotEmpty() && !DnsValidation.isValidHostname(tlsHost)
         )
         Spacer(Modifier.height(10.dp))
@@ -243,8 +243,8 @@ fun AdvancedScreen(
         ) {
             if (tlsRunning) {
                 CircularProgressIndicator(color = Color(0xFF04240F), strokeWidth = 3.dp, modifier = Modifier.padding(end = 10.dp))
-                Text("Handshaking…", fontWeight = FontWeight.Bold)
-            } else Text("Run TLS handshake test", fontWeight = FontWeight.Bold)
+                Text("در حال دست‌دهی…", fontWeight = FontWeight.Bold)
+            } else Text("اجرای آزمایش دست‌دهی TLS", fontWeight = FontWeight.Bold)
         }
         tlsResult?.let {
             Spacer(Modifier.height(12.dp))
@@ -292,15 +292,15 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        ScreenHeader("Split Tunneling", onBack)
+        ScreenHeader("تقسیم ترافیک", onBack)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Applied to the TUN interface when the tunnel is established.",
+            "هنگام برقراری تونل، روی رابط TUN اعمال می‌شود.",
             color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(SplitMode.OFF to "Off", SplitMode.INCLUDE to "Only selected", SplitMode.EXCLUDE to "Exclude selected")
+            listOf(SplitMode.OFF to "خاموش", SplitMode.INCLUDE to "فقط انتخاب‌شده‌ها", SplitMode.EXCLUDE to "به‌جز انتخاب‌شده‌ها")
                 .forEach { (mode, label) ->
                     val selected = settings.splitMode == mode
                     androidx.compose.material3.FilterChip(
@@ -311,7 +311,7 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
         }
         Spacer(Modifier.height(12.dp))
-        AlkaTextField(value = query, onValueChange = { query = it }, label = "Search apps")
+        AlkaTextField(value = query, onValueChange = { query = it }, label = "جست‌وجوی برنامه‌ها")
         Spacer(Modifier.height(12.dp))
         if (loading) {
             Row(Modifier.fillMaxWidth(), Arrangement.Center) {
@@ -322,14 +322,14 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                 query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true)
             }
             Text(
-                "${settings.splitPackages.size} selected · ${filtered.size} apps",
+                "${settings.splitPackages.size} برنامه انتخاب شده · ${filtered.size} برنامه",
                 color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filtered, key = { it.packageName }) { app ->
                     val checked = app.packageName in settings.splitPackages
-                    GlassCard(Modifier.fillMaxWidth()) {
+                    GlassCard(Modifier.fillMaxWidth().animateItem()) {
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                 if (app.icon != null) {
@@ -375,7 +375,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        ScreenHeader("Diagnostics", onBack)
+        ScreenHeader("عیب‌یابی شبکه", onBack)
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = {
@@ -383,17 +383,17 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 running = true
                 scope.launch {
                     val out = mutableListOf<Pair<String, String>>()
-                    out += "Connectivity" to if (NetworkMonitor.isOnline(context)) "Online" else "Offline"
-                    out += "Transport" to NetworkMonitor.transportName(context)
+                    out += "اتصال به اینترنت" to if (NetworkMonitor.isOnline(context)) "برقرار" else "قطع"
+                    out += "نوع اتصال" to NetworkMonitor.transportName(context)
                     val ip = NetworkMonitor.ipStatus()
-                    out += "IPv4" to (ip.ipv4 ?: "not assigned")
-                    out += "IPv6" to (ip.ipv6 ?: "not assigned")
-                    out += "Interface" to (ip.interfaceName ?: "—")
+                    out += "IPv4" to (ip.ipv4 ?: "تخصیص نیافته")
+                    out += "IPv6" to (ip.ipv6 ?: "تخصیص نیافته")
+                    out += "رابط شبکه" to (ip.interfaceName ?: "—")
                     results = out.toList()
-                    out += "Public IP" to NetworkMonitor.publicIp()
+                    out += "IP عمومی" to NetworkMonitor.publicIp()
                     results = out.toList()
                     val dns = NetworkMonitor.resolveHost("example.com")
-                    out += "DNS example.com" to if (dns.ok) "${dns.detail} · ${dns.latencyMs} ms" else dns.detail
+                    out += "DNS ‏(example.com)" to if (dns.ok) "${dns.detail} · ${dns.latencyMs} میلی‌ثانیه" else dns.detail
                     results = out.toList()
                     LogStore.log("diagnostics", "Diagnostics run completed")
                     running = false
@@ -404,16 +404,16 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Icon(Icons.Filled.NetworkCheck, null, modifier = Modifier.padding(end = 8.dp))
-            Text(if (running) "Running…" else "Run all checks", fontWeight = FontWeight.Bold)
+            Text(if (running) "در حال اجرا…" else "اجرای همهٔ بررسی‌ها", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(16.dp))
         if (results.isEmpty() && !running) {
-            Text("No results yet. Run the checks to see real network data.", color = AlkaColors.Muted)
+            Text("هنوز نتیجه‌ای نیست. بررسی‌ها را اجرا کنید تا دادهٔ واقعی شبکه را ببینید.", color = AlkaColors.Muted)
         }
         results.forEach { (name, value) ->
             GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
                 Column {
-                    Text(name.uppercase(), color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                    Text(name, color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium) // no uppercase: Persian
                     Spacer(Modifier.height(4.dp))
                     Text(value, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
                 }
@@ -427,7 +427,7 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val logs by vm.logs.collectAsState()
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        ScreenHeader("Connection Logs", onBack)
+        ScreenHeader("گزارش‌ها", onBack)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
@@ -436,26 +436,26 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, LogStore.asText())
                     }
-                    context.startActivity(Intent.createChooser(send, "Share logs"))
+                    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری گزارش‌ها"))
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
                 shape = RoundedCornerShape(50)
             ) {
                 Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.padding(end = 6.dp))
-                Text("Share", fontWeight = FontWeight.Bold)
+                Text("اشتراک‌گذاری", fontWeight = FontWeight.Bold)
             }
             androidx.compose.material3.OutlinedButton(
                 onClick = { LogStore.clear() },
                 shape = RoundedCornerShape(50)
-            ) { Text("Clear", color = AlkaColors.Primary) }
+            ) { Text("پاک‌کردن", color = AlkaColors.Primary) }
         }
         Spacer(Modifier.height(12.dp))
         if (logs.isEmpty()) {
-            Text("No log entries yet.", color = AlkaColors.Muted)
+            Text("هنوز گزارشی ثبت نشده است.", color = AlkaColors.Muted)
         } else {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(logs.reversed()) { line ->
-                    GlassCard(Modifier.fillMaxWidth()) {
+                    GlassCard(Modifier.fillMaxWidth().animateItem()) {
                         Text(line, color = AlkaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                     }
                 }

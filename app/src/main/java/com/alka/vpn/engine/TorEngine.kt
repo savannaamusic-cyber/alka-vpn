@@ -3,7 +3,6 @@ package com.alka.vpn.engine
 import android.content.Context
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.settings.AppSettings
-import hev.htproxy.TProxyService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.torproject.arti.ArtiProxy
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -72,8 +70,8 @@ class TorEngine(context: Context) : VpnEngine {
             LogStore.log("tor", "Connect failed: ${e.message}")
             teardown()
             _state.value = EngineState.Error(
-                "Tor connection failed: ${e.message ?: "unknown error"}. " +
-                    "Check your internet connection and try again — first bootstrap can take a minute."
+                "اتصال Tor ناموفق بود: ${e.message ?: "خطای نامشخص"}. " +
+                    "اینترنتت رو چک کن و دوباره تلاش کن؛ اتصال اول ممکنه یک دقیقه طول بکشه."
             )
             scope.launch {
                 delay(400)
@@ -168,71 +166,18 @@ class TorEngine(context: Context) : VpnEngine {
         }
     }
 
-    // --- TUN + tun2socks ------------------------------------------------------
+    // --- TUN + tun2socks (shared with Xray engine) ---------------------------
 
     private suspend fun startTun(settings: AppSettings) {
-        AlkaVpnService.start(appContext)
-        var service = AlkaVpnService.instance
-        val deadline = System.currentTimeMillis() + 10_000
-        while (service == null && System.currentTimeMillis() < deadline) {
-            delay(200)
-            service = AlkaVpnService.instance
-        }
-        val svc = service ?: throw IllegalStateException("VPN service did not start")
-        // mapdns address as the TUN DNS server: resolution goes through Tor.
-        val pfd = svc.establishInterface(
-            settings = settings,
-            dnsServers = listOf(MAPDNS_ADDRESS),
-            ipv4Address = TUN_IPV4,
-            ipv6Address = TUN_IPV6
-        ) ?: throw IllegalStateException("Could not establish TUN interface (VPN permission?)")
-        val fd = pfd.detachFd()
-        svc.markTunDetached()
-
-        val configFile = File(appContext.filesDir, "hev-socks5-tunnel.yml")
-        configFile.writeText(hevConfig(settings.mtu))
-        val started = TProxyService.TProxyStartService(configFile.absolutePath, fd)
-        if (!started) throw IllegalStateException("tun2socks failed to start")
-        val runDeadline = System.currentTimeMillis() + 5_000
-        while (!TProxyService.TProxyIsRunning() && System.currentTimeMillis() < runDeadline) {
-            delay(200)
-        }
-        if (!TProxyService.TProxyIsRunning()) {
-            throw IllegalStateException("tun2socks is not running")
-        }
+        SocksTun.start(appContext, settings, SOCKS_PORT)
         tunRunning = true
-        LogStore.log("tor", "TUN + tun2socks running (MTU ${settings.mtu}, mapdns $MAPDNS_ADDRESS)")
     }
-
-    private fun hevConfig(mtu: Int): String = """
-        tunnel:
-          name: tun0
-          mtu: $mtu
-          ipv4: $TUN_IPV4
-          ipv6: '$TUN_IPV6'
-          icmp: 'off'
-        socks5:
-          port: $SOCKS_PORT
-          address: 127.0.0.1
-          udp: 'udp'
-          domain-address-type: unspec
-        mapdns:
-          address: $MAPDNS_ADDRESS
-          port: 53
-          network: 100.64.0.0
-          netmask: 255.192.0.0
-          cache-size: 10000
-        misc:
-          log-level: warn
-          connect-timeout: 10000
-    """.trimIndent() + "\n"
 
     private fun teardown() {
         if (tunRunning) {
-            runCatching { TProxyService.TProxyStopService() }
+            SocksTun.stop(appContext)
             tunRunning = false
         }
-        runCatching { AlkaVpnService.stop(appContext) }
         runCatching { arti?.stop() }
         arti = null
     }
@@ -240,8 +185,5 @@ class TorEngine(context: Context) : VpnEngine {
     companion object {
         const val SOCKS_PORT = 9050
         const val DNS_PORT = 9053
-        const val TUN_IPV4 = "198.18.0.1"
-        const val TUN_IPV6 = "fc00::1"
-        const val MAPDNS_ADDRESS = "198.18.0.2"
     }
 }

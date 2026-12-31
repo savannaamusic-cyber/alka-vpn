@@ -2,7 +2,6 @@ package com.alka.vpn.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -26,23 +25,19 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.alka.vpn.R
 import com.alka.vpn.engine.EngineState
-import com.alka.vpn.mascot.AlkaMascot
 import com.alka.vpn.monitor.NetworkMonitor
 import com.alka.vpn.settings.EngineType
 
@@ -57,7 +52,10 @@ fun HomeScreen(
     val duration by vm.durationSec.collectAsState()
     val down by vm.downSpeed.collectAsState()
     val up by vm.upSpeed.collectAsState()
+    val profiles by vm.profiles.collectAsState()
+    val selectedId by vm.selectedProfileId.collectAsState()
     val connected = state is EngineState.Connected
+    val selectedProfile = profiles.firstOrNull { it.id == selectedId } ?: profiles.firstOrNull()
 
     val topGlow by animateColorAsState(
         targetValue = when {
@@ -82,50 +80,67 @@ fun HomeScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar
+            // لوگوی بیرونی: ALKA VPN
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(R.drawable.alka_connected),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(42.dp).clip(CircleShape)
+                Column {
+                    Text(
+                        "ALKA VPN", fontWeight = FontWeight.Black, fontSize = 26.sp,
+                        letterSpacing = 3.sp, color = AlkaColors.TextPrimary
                     )
-                    Spacer(Modifier.size(10.dp))
-                    Column {
-                        Text(
-                            "ALKA", fontWeight = FontWeight.Black, fontSize = 20.sp,
-                            letterSpacing = 3.sp, color = AlkaColors.TextPrimary
-                        )
-                        Text(
-                            "VPN", fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                            letterSpacing = 6.sp, color = AlkaColors.Primary
-                        )
-                    }
+                    Box(
+                        Modifier
+                            .size(width = 64.dp, height = 4.dp)
+                            .background(AlkaColors.emeraldGradient, RoundedCornerShape(50))
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusPill(state)
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = AlkaColors.Muted)
+                        Icon(Icons.Filled.Settings, contentDescription = "تنظیمات", tint = AlkaColors.Muted)
                     }
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            AlkaMascot(state = state, animationsEnabled = settings.animations)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // چیپ موتور انتخاب‌شده
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = AlkaColors.SurfaceElevated,
+                contentColor = AlkaColors.Primary
+            ) {
+                Text(
+                    text = when (settings.engine) {
+                        EngineType.TOR -> "موتور: Tor (رایگان)"
+                        EngineType.XRAY -> "موتور: V2Ray / Xray"
+                        EngineType.PSIPHON -> "موتور: Psiphon"
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // لیوان آب + تمساحِ در حال قدم‌زدن داخلش 🐊
+            WaterGlassButton(
+                state = state,
+                animationsEnabled = settings.animations,
+                onClick = onConnectTap
+            )
 
             Text(
                 text = when (state) {
-                    is EngineState.Connected -> "You're protected"
-                    EngineState.Connecting -> "Waking the croc…"
-                    EngineState.Disconnecting -> "Going back to sleep…"
-                    is EngineState.Error -> "Connection failed"
-                    EngineState.Disconnected -> "Ready when you are"
+                    is EngineState.Connected -> "متصل شدی، در امانی 🐊💚"
+                    EngineState.Connecting -> "لیوان داره پر می‌شه…"
+                    EngineState.Disconnecting -> "آب داره خالی می‌شه…"
+                    is EngineState.Error -> "اتصال ناموفق بود"
+                    EngineState.Disconnected -> "آماده‌ای؟ روی لیوان بزن"
                 },
                 style = MaterialTheme.typography.headlineMedium,
                 color = AlkaColors.TextPrimary
@@ -133,30 +148,30 @@ fun HomeScreen(
             Text(
                 text = if (connected) {
                     val h = duration / 3600; val m = (duration % 3600) / 60; val s = duration % 60
-                    String.format("Connected for %02d:%02d:%02d", h, m, s)
-                } else if (settings.engine == EngineType.TOR) {
-                    "Tor engine — free, no account needed"
-                } else if (vm.engine.isConfigured()) {
-                    "Psiphon engine configured"
-                } else {
-                    "Psiphon engine not configured yet"
+                    String.format("مدت اتصال: %02d:%02d:%02d", h, m, s)
+                } else when (settings.engine) {
+                    EngineType.TOR -> "Tor رایگانه و حساب کاربری نمی‌خواد"
+                    EngineType.XRAY -> selectedProfile?.let { "سرور انتخاب‌شده: ${it.name}" }
+                        ?: "از بخش «کانفیگ‌ها» یک سرور اضافه کن"
+                    EngineType.PSIPHON -> if (vm.engine.isConfigured()) {
+                        "سایفون پیکربندی شده"
+                    } else {
+                        "سایفون هنوز پیکربندی نشده"
+                    }
                 },
                 color = AlkaColors.Muted,
                 style = MaterialTheme.typography.bodyMedium
             )
 
             Spacer(Modifier.height(20.dp))
-            ConnectButton(state = state, animationsEnabled = settings.animations, onTap = onConnectTap)
-            Spacer(Modifier.height(24.dp))
 
-            // Speed cards (real TrafficStats deltas, only while connected)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassCard(Modifier.weight(1f)) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.ArrowDownward, null, tint = AlkaColors.Primary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("DOWNLOAD", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                            Text("دانلود", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -170,7 +185,7 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.ArrowUpward, null, tint = AlkaColors.Secondary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("UPLOAD", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                            Text("آپلود", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -192,7 +207,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(settings.dnsSummary(), fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
                         Text(
-                            if (connected) "Applied in tunnel" else "Applies in tunnel",
+                            if (connected) "داخل تونل فعاله" else "داخل تونل اعمال می‌شه",
                             color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -202,21 +217,24 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Public, null, tint = AlkaColors.Primary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("SERVER", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                            Text("سرور", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
                         }
                         Spacer(Modifier.height(6.dp))
                         val server = (state as? EngineState.Connected)?.server
                         Text(
-                            server?.let { "${it.country} · ${it.name}" } ?: "Automatic",
-                            fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary
+                            server?.let { "${it.country} · ${it.name}" }
+                                ?: selectedProfile?.name
+                                ?: "خودکار",
+                            fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary, maxLines = 1
                         )
                         Text(
-                            if (server != null) {
-                                if (settings.engine == EngineType.TOR) "via Tor network" else "via Psiphon"
-                            } else if (settings.engine == EngineType.TOR) {
-                                "Tor exit shown after connect"
-                            } else {
-                                "No server — engine not configured"
+                            when {
+                                server?.latencyMs != null -> "پینگ: ${server.latencyMs} میلی‌ثانیه"
+                                server != null -> "اتصال برقراره"
+                                settings.engine == EngineType.TOR -> "خروجی Tor بعد از اتصال نشون داده می‌شه"
+                                settings.engine == EngineType.XRAY ->
+                                    if (selectedProfile != null) "آماده اتصال" else "کانفیگی انتخاب نشده"
+                                else -> "سروری نیست؛ موتور پیکربندی نشده"
                             },
                             color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                         )
