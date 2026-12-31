@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy to psiphon_config.json (git-ignored) and fill with credentials issued by Psiphon Inc. See README 'Psiphon integration'.",
+  "PropagationChannelId": "",
+  "SponsorId": ""
+}

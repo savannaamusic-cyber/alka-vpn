@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+local.properties
+/.idea/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.keystore
+*.jks
+*.p12
+# Psiphon credentials must never be committed:
+app/src/main/assets/psiphon_config.json
