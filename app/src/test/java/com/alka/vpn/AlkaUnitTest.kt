@@ -2,6 +2,7 @@ package com.alka.vpn
 
 import com.alka.vpn.dns.DnsValidation
 import com.alka.vpn.engine.EngineState
+import com.alka.vpn.engine.ExitLocation
 import com.alka.vpn.engine.PsiphonEngine
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.DnsMode
@@ -159,5 +160,52 @@ class AlkaUnitTest {
         assertTrue(config.contains("\"protocol\":\"vless\""))
         assertTrue(config.contains("de.example.com"))
         assertTrue(config.contains("10808"))
+    }
+
+    @Test
+    fun xrayConfig_privateCidrsNoGeoFiles() {
+        // Regression: geoip:private crashed the core ("failed to open
+        // geoip.dat") because no geo files are bundled.
+        val p = LinkParser.parse(
+            "ss://YWVzLTI1Ni1nY206bXktcGFzc3dvcmQ@ss.example.com:8388#SS"
+        )!!
+        val config = XrayConfig.build(p, listOf("1.1.1.1"))
+        assertFalse(config.contains("geoip"))
+        assertFalse(config.contains("geosite"))
+        assertTrue(config.contains("192.168.0.0/16"))
+        assertTrue(config.contains("10.0.0.0/8"))
+        assertTrue(config.contains("172.16.0.0/12"))
+        assertTrue(config.contains("::1/128"))
+        assertTrue(config.contains("fe80::/10"))
+        // DNS (port 53, tcp+udp via proxy) must precede the private bypass.
+        assertTrue(config.indexOf("\"port\":\"53\"") in 0 until config.indexOf("192.168.0.0/16"))
+        assertTrue(config.contains("tcp,udp"))
+    }
+
+    @Test
+    fun exitLocation_parseIpApi() {
+        val loc = ExitLocation.parseIpApi(
+            """{"status":"success","country":"Germany","countryCode":"DE",""" +
+                """"city":"Frankfurt","isp":"Example ISP","query":"203.0.113.7"}"""
+        )!!
+        assertEquals("203.0.113.7", loc.ip)
+        assertEquals("Germany", loc.country)
+        assertEquals("DE", loc.countryCode)
+        assertEquals("Frankfurt", loc.city)
+        assertEquals("Example ISP", loc.isp)
+        assertEquals("\uD83C\uDDE9\uD83C\uDDEA", loc.flagEmoji)
+        assertEquals(null, ExitLocation.parseIpApi("""{"status":"fail","query":""}"""))
+    }
+
+    @Test
+    fun exitLocation_parseFallbacksAndFlag() {
+        val loc = ExitLocation.parseIpapiCo(
+            """{"ip":"198.51.100.3","country_name":"Netherlands","country_code":"NL","city":"Amsterdam","org":"Example BV"}"""
+        )!!
+        assertEquals("Netherlands", loc.country)
+        assertEquals("Amsterdam", loc.city)
+        assertEquals("198.51.100.3", ExitLocation.parseIpify("""{"ip":"198.51.100.3"}""")!!.ip)
+        assertEquals("", ExitLocation.flagEmoji(null))
+        assertEquals("", ExitLocation.flagEmoji("XYZ"))
     }
 }

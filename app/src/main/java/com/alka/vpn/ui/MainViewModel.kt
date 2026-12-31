@@ -8,7 +8,14 @@ import com.alka.vpn.engine.EngineState
 import com.alka.vpn.engine.PsiphonEngine
 import com.alka.vpn.engine.TorEngine
 import com.alka.vpn.engine.VpnEngine
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import com.alka.vpn.engine.SpeedTest
 import com.alka.vpn.engine.XrayEngine
+import com.alka.vpn.xray.XrayConfig
+import java.net.InetSocketAddress
+import java.net.Socket
 import com.alka.vpn.monitor.NetworkMonitor
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.EngineType
@@ -74,8 +81,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var statsJob: Job? = null
 
+    private val _speedMbps = MutableStateFlow<Double?>(null)
+    val speedMbps: StateFlow<Double?> = _speedMbps.asStateFlow()
+    private val _speedTesting = MutableStateFlow(false)
+    val speedTesting: StateFlow<Boolean> = _speedTesting.asStateFlow()
+
+    /** User intent: true after pressing connect, false after manual disconnect. */
+    @Volatile private var wantConnected = false
+    private var watchdogJob: Job? = null
+    private var reconnectJob: Job? = null
+
     init {
-        LogStore.log("app", "ALKA VPN started")
+        LogStore.log("app", "ALKANG started")
         viewModelScope.launch {
             torEngine.state.collect { if (settings.value.engine == EngineType.TOR) _engineState.value = it }
         }
@@ -92,19 +109,120 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             engineState.collect { state ->
                 when (state) {
                     is EngineState.Error -> _errorMessage.value = state.reason
-                    is EngineState.Connected -> startStats(state.sinceEpochMs)
-                    EngineState.Disconnected -> stopStats()
+                    is EngineState.Connected -> { startStats(state.sinceEpochMs); startWatchdog() }
+                    EngineState.Disconnected -> { stopStats(); stopWatchdog() }
                     else -> Unit
+                }
+            }
+        }
+        registerNetworkCallback(app)
+    }
+
+    private fun registerNetworkCallback(app: Application) {
+        runCatching {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (wantConnected && settings.value.autoReconnect &&
+                        engineState.value is EngineState.Connected
+                    ) {
+                        LogStore.log("watchdog", "Network changed, scheduling reconnect")
+                        scheduleReconnect(2_000)
+                    }
+                }
+            })
+        }
+    }
+
+    /** No-disconnect watchdog: health-check the local SOCKS port, auto-reconnect. */
+    private fun startWatchdog() {
+        watchdogJob?.cancel()
+        if (!settings.value.autoReconnect) return
+        watchdogJob = viewModelScope.launch {
+            var failures = 0
+            while (true) {
+                delay(25_000)
+                if (!wantConnected || engineState.value !is EngineState.Connected) break
+                val port = when (settings.value.engine) {
+                    EngineType.XRAY -> XrayConfig.SOCKS_PORT
+                    EngineType.TOR -> 9050
+                    EngineType.PSIPHON -> -1
+                }
+                if (port <= 0) break
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 3_000) }
+                        true
+                    }.getOrDefault(false)
+                }
+                if (ok) {
+                    failures = 0
+                } else {
+                    failures++
+                    LogStore.log("watchdog", "Health check failed ($failures)")
+                    if (failures >= 2) {
+                        scheduleReconnect(0)
+                        break
+                    }
                 }
             }
         }
     }
 
+    private fun stopWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+    }
+
+    private fun scheduleReconnect(delayMs: Long) {
+        if (reconnectJob?.isActive == true) return
+        reconnectJob = viewModelScope.launch {
+            if (delayMs > 0) delay(delayMs)
+            var backoff = 2_000L
+            while (wantConnected && settings.value.autoReconnect) {
+                LogStore.log("watchdog", "Reconnecting…")
+                runCatching { engine.disconnect() }
+                delay(500)
+                runCatching { engine.connect(settings.value) }
+                if (engineState.value is EngineState.Connected) break
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(30_000)
+            }
+        }
+    }
+
+    fun runSpeedTest() {
+        if (_speedTesting.value || engineState.value !is EngineState.Connected) return
+        _speedTesting.value = true
+        viewModelScope.launch {
+            val port = when (settings.value.engine) {
+                EngineType.XRAY -> XrayConfig.SOCKS_PORT
+                EngineType.TOR -> 9050
+                EngineType.PSIPHON -> -1
+            }
+            val result = if (port > 0) {
+                runCatching { SpeedTest.downloadMbps(port) }.getOrNull()
+            } else null
+            _speedMbps.value = result
+            _speedTesting.value = false
+            LogStore.log("speed", "Speed test: ${result?.let { "%.1f Mbps".format(it) } ?: "failed"}")
+            if (result == null) _notice.value = "تست سرعت ناموفق بود؛ اتصال رو چک کن."
+        }
+    }
+
     fun onConnectTap() {
         when (engineState.value) {
-            is EngineState.Connected -> viewModelScope.launch { engine.disconnect() }
+            is EngineState.Connected -> {
+                wantConnected = false
+                reconnectJob?.cancel()
+                viewModelScope.launch { engine.disconnect() }
+            }
             EngineState.Connecting, EngineState.Disconnecting -> Unit
-            else -> viewModelScope.launch { engine.connect(settings.value) }
+            else -> {
+                wantConnected = true
+                _speedMbps.value = null
+                viewModelScope.launch { engine.connect(settings.value) }
+            }
         }
     }
 
@@ -182,7 +300,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
-        conn.setRequestProperty("User-Agent", "ALKA-VPN/1.2")
+        conn.setRequestProperty("User-Agent", "ALKANG/2.0")
         try {
             if (conn.responseCode !in 200..299) {
                 throw IllegalStateException("HTTP ${conn.responseCode}")

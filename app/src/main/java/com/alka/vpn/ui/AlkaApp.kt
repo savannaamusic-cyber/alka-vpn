@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -41,18 +39,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.engine.EngineState
 
-enum class Destination { HOME, CONFIGS, SERVERS, DNS, SETTINGS, ADVANCED, SPLIT, DIAGNOSTICS, LOGS, ABOUT }
+enum class Destination { MAIN, SETTINGS, DNS, ADVANCED, SPLIT, DIAGNOSTICS, LOGS, ABOUT }
 
 @Composable
 fun AlkaApp(vm: MainViewModel) {
@@ -68,7 +66,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
     val settings by vm.settings.collectAsState()
     val error by vm.errorMessage.collectAsState()
     val notice by vm.notice.collectAsState()
-    var destination by remember { mutableStateOf(Destination.HOME) }
+    var destination by remember { mutableStateOf(Destination.MAIN) }
 
     fun buzz() {
         if (settings.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -76,7 +74,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { result ->
+    ) {
         if (VpnService.prepare(context) == null) {
             LogStore.log("app", "VPN permission granted")
             vm.onConnectTap()
@@ -87,17 +85,13 @@ private fun AlkaAppContent(vm: MainViewModel) {
 
     fun requestConnect() {
         buzz()
-        val state = vm.engineState.value
-        if (state is EngineState.Connected) {
+        if (vm.engineState.value is EngineState.Connected) {
             vm.onConnectTap()
             return
         }
         val prepareIntent = VpnService.prepare(context)
-        if (prepareIntent != null) {
-            vpnPermissionLauncher.launch(prepareIntent)
-        } else {
-            vm.onConnectTap()
-        }
+        if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
+        else vm.onConnectTap()
     }
 
     fun requestPermissionOnly() {
@@ -105,69 +99,68 @@ private fun AlkaAppContent(vm: MainViewModel) {
         if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
     }
 
-    val bottomDestinations = listOf(
-        Destination.HOME to ("خانه" to Icons.Filled.Home),
-        Destination.CONFIGS to ("کانفیگ‌ها" to Icons.Filled.Public),
-        Destination.DNS to ("DNS" to Icons.Filled.Dns),
-        Destination.SETTINGS to ("تنظیمات" to Icons.Filled.Settings)
-    )
-    val selectedTab = when (destination) {
-        Destination.ADVANCED, Destination.SPLIT, Destination.DIAGNOSTICS,
-        Destination.LOGS, Destination.ABOUT, Destination.SERVERS -> Destination.SETTINGS
-        else -> destination
-    }
+    val selectedTab = if (destination == Destination.MAIN) Destination.MAIN else Destination.SETTINGS
 
     Scaffold(
         containerColor = AlkaColors.Background,
         bottomBar = {
             NavigationBar(containerColor = AlkaColors.Surface) {
-                bottomDestinations.forEach { (dest, labelIcon) ->
-                    val (label, icon) = labelIcon
-                    NavigationBarItem(
-                        selected = selectedTab == dest,
-                        onClick = { buzz(); destination = dest },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF04240F),
-                            selectedTextColor = AlkaColors.Primary,
-                            indicatorColor = AlkaColors.Primary,
-                            unselectedIconColor = AlkaColors.Muted,
-                            unselectedTextColor = AlkaColors.Muted
-                        )
+                NavigationBarItem(
+                    selected = selectedTab == Destination.MAIN,
+                    onClick = { buzz(); destination = Destination.MAIN },
+                    icon = { Icon(Icons.Filled.Public, contentDescription = "سرورها") },
+                    label = { Text("سرورها") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Color(0xFF04240F),
+                        selectedTextColor = AlkaColors.Primary,
+                        indicatorColor = AlkaColors.Primary,
+                        unselectedIconColor = AlkaColors.Muted,
+                        unselectedTextColor = AlkaColors.Muted
                     )
-                }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == Destination.SETTINGS,
+                    onClick = { buzz(); destination = Destination.SETTINGS },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = "تنظیمات") },
+                    label = { Text("تنظیمات") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Color(0xFF04240F),
+                        selectedTextColor = AlkaColors.Primary,
+                        indicatorColor = AlkaColors.Primary,
+                        unselectedIconColor = AlkaColors.Muted,
+                        unselectedTextColor = AlkaColors.Muted
+                    )
+                )
             }
         }
     ) { padding ->
         Box(
-            Modifier
-                .fillMaxSize()
+            Modifier.fillMaxSize()
                 .background(AlkaColors.darkGradient)
                 .padding(padding)
         ) {
             AnimatedContent(
                 targetState = destination,
                 transitionSpec = {
-                    (fadeIn(tween(280)) + slideInHorizontally(tween(280)) { it / 8 })
-                        .togetherWith(fadeOut(tween(220)) + slideOutHorizontally(tween(220)) { -it / 8 })
+                    (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 8 })
+                        .togetherWith(fadeOut(tween(200)) + slideOutHorizontally(tween(200)) { -it / 8 })
                 },
                 label = "destination"
             ) { dest ->
                 when (dest) {
-                    Destination.HOME -> HomeScreen(
+                    Destination.MAIN -> MainScreen(
                         vm = vm,
                         onConnectTap = { requestConnect() },
-                        onOpenSettings = { destination = Destination.SETTINGS }
+                        onOpenSettings = { destination = Destination.SETTINGS },
+                        onOpenAbout = { destination = Destination.ABOUT }
                     )
-                    Destination.CONFIGS -> ConfigsScreen(vm)
-                    Destination.SERVERS -> ServersScreen(vm)
-                    Destination.DNS -> DnsScreen(vm)
                     Destination.SETTINGS -> AppSettingsScreen(
                         vm = vm,
+                        onOpenDns = { destination = Destination.DNS },
                         onOpenAdvanced = { destination = Destination.ADVANCED },
                         onOpenAbout = { destination = Destination.ABOUT }
                     )
+                    Destination.DNS -> DnsScreen(vm)
                     Destination.ADVANCED -> AdvancedScreen(
                         vm = vm,
                         onBack = { destination = Destination.SETTINGS },
@@ -189,17 +182,14 @@ private fun AlkaAppContent(vm: MainViewModel) {
         AlertDialog(
             onDismissRequest = { vm.dismissError() },
             containerColor = AlkaColors.Surface,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text("اتصال ممکن نشد", color = AlkaColors.TextPrimary, fontWeight = FontWeight.Bold)
-            },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("اتصال ممکن نشد", color = AlkaColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(message, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "ALKA هیچ‌وقت بدون تونل واقعی «متصل» نشون نمی‌ده. " +
-                            "بقیه بخش‌ها — ابزار DNS، عیب‌یابی و تقسیم ترافیک — همین حالا کار می‌کنن.",
+                        "ALKANG هیچ‌وقت بدون تونل واقعی «متصل» نشون نمی‌ده.",
                         color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -220,13 +210,9 @@ private fun AlkaAppContent(vm: MainViewModel) {
         AlertDialog(
             onDismissRequest = { vm.dismissNotice() },
             containerColor = AlkaColors.Surface,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text("ALKA VPN", color = AlkaColors.TextPrimary, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text(message, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
-            },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("ALKANG", color = AlkaColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(message, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 Button(
                     onClick = { vm.dismissNotice() },

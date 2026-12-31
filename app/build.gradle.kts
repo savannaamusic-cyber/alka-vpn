@@ -12,12 +12,19 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Arti + hev-socks5-tunnel ship these ABIs
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        // ABI selection lives in splits below (abiFilters conflicts with splits).
+    }
+
+    // Per-ABI APKs (Arti + hev + libv2ray are large) plus a universal APK.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
         }
     }
 
@@ -25,8 +32,8 @@ android {
         release {
             // No fake signing: configure a real upload keystore via
             // signingConfigs before publishing. Debug APK is the CI deliverable.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

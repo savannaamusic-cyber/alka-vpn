@@ -51,7 +51,7 @@ class AlkaVpnService : VpnService() {
     private fun startForegroundWithNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "ALKA VPN", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, "ALKANG", NotificationManager.IMPORTANCE_LOW)
         )
         val openIntent = PendingIntent.getActivity(
             this, 0,
@@ -60,7 +60,7 @@ class AlkaVpnService : VpnService() {
         )
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("ALKA VPN")
+            .setContentTitle("ALKANG")
             .setContentText("تونل VPN فعال است")
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -84,7 +84,7 @@ class AlkaVpnService : VpnService() {
         ipv6Address: String = "fd00:8::2"
     ): ParcelFileDescriptor? {
         val builder = Builder()
-            .setSession("ALKA VPN")
+            .setSession("ALKANG")
             .setMtu(settings.mtu)
             .addAddress(ipv4Address, 32)
             .addRoute("0.0.0.0", 0)

@@ -9,6 +9,12 @@ object XrayConfig {
     const val SOCKS_PORT = 10808
     const val DNS_PORT = 10853
 
+    /** Explicit private/reserved ranges bypassed direct (replaces geoip:private). */
+    val PRIVATE_CIDRS = listOf(
+        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+        "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"
+    )
+
     fun build(profile: Profile, dnsServers: List<String>): String {
         val config = JSONObject()
         config.put("log", JSONObject().put("loglevel", "warning"))
@@ -39,6 +45,16 @@ object XrayConfig {
                 put("settings", JSONObject())
             })
         )
+        // Traffic counters (queryStats via libv2ray); harmless without an API inbound.
+        config.put("stats", JSONObject())
+        config.put("policy", JSONObject().apply {
+            put("system", JSONObject().apply {
+                put("statsInboundUplink", true)
+                put("statsInboundDownlink", true)
+                put("statsOutboundUplink", true)
+                put("statsOutboundDownlink", true)
+            })
+        })
         config.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
                 dnsServers.ifEmpty { listOf("1.1.1.1") }.forEach { put(it) }
@@ -47,18 +63,24 @@ object XrayConfig {
             put("tag", "dns")
         })
         config.put("routing", JSONObject().apply {
-            put("domainStrategy", "IPIfNonMatch")
+            // No geoip.dat/geosite.dat are bundled, so routing must never
+            // reference geoip:/geosite: (core fails with "failed to open
+            // geoip.dat"). Private ranges are listed as explicit CIDRs and
+            // AsIs avoids any geo lookup for domain rules.
+            put("domainStrategy", "AsIs")
             put("rules", JSONArray()
-                .put(JSONObject().apply {
-                    put("type", "field")
-                    put("ip", JSONArray().put("geoip:private"))
-                    put("outboundTag", "direct")
-                })
+                // DNS first: resolvers are public, and port-53 traffic must
+                // go through the proxy even if a LAN resolver is configured.
                 .put(JSONObject().apply {
                     put("type", "field")
                     put("port", "53")
-                    put("network", "udp")
+                    put("network", "tcp,udp")
                     put("outboundTag", "proxy")
+                })
+                .put(JSONObject().apply {
+                    put("type", "field")
+                    put("ip", JSONArray().apply { PRIVATE_CIDRS.forEach { put(it) } })
+                    put("outboundTag", "direct")
                 })
             )
         })

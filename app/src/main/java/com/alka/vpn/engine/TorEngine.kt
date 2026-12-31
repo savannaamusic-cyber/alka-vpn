@@ -56,15 +56,18 @@ class TorEngine(context: Context) : VpnEngine {
                 waitForSocksPort(timeoutSec)
                 val exit = waitForTorBootstrap(timeoutSec)
                 startTun(settings)
+                val since = System.currentTimeMillis()
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
                         country = "Tor exit",
-                        name = exit.ip,
-                        latencyMs = exit.latencyMs
+                        name = "Tor",
+                        latencyMs = exit.latencyMs,
+                        ip = exit.ip
                     ),
-                    sinceEpochMs = System.currentTimeMillis()
+                    sinceEpochMs = since
                 )
                 LogStore.log("tor", "Connected via Tor, exit ${exit.ip}")
+                enrichExitLocation(exit, since)
             }
         } catch (e: Exception) {
             LogStore.log("tor", "Connect failed: ${e.message}")
@@ -87,6 +90,46 @@ class TorEngine(context: Context) : VpnEngine {
         withContext(Dispatchers.IO) { teardown() }
         _state.value = EngineState.Disconnected
         LogStore.log("tor", "Disconnected")
+    }
+
+    /** Local SOCKS port of Arti (for ExitLocation/SpeedTest). */
+    val socksPort: Int get() = SOCKS_PORT
+
+    fun isCoreRunning(): Boolean = arti != null
+
+    /** Cheap health check: Arti up + SOCKS port accepting connections. */
+    suspend fun healthCheck(): Boolean {
+        if (!isCoreRunning()) return false
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 2_000) }
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Best-effort exit location through Tor; updates the Connected state in
+     * place (only if this same connection is still up).
+     */
+    private fun enrichExitLocation(exit: ExitInfo, since: Long) {
+        scope.launch {
+            val loc = ExitLocation.fetch(SOCKS_PORT) ?: return@launch
+            val current = _state.value as? EngineState.Connected ?: return@launch
+            if (current.sinceEpochMs != since) return@launch
+            _state.value = current.copy(
+                server = ServerInfo(
+                    country = loc.country ?: "Tor exit",
+                    name = "Tor",
+                    latencyMs = exit.latencyMs,
+                    city = loc.city,
+                    countryCode = loc.countryCode,
+                    ip = loc.ip,
+                    isp = loc.isp
+                )
+            )
+            LogStore.log("tor", "Exit ${loc.ip} ${loc.country ?: ""} ${loc.city ?: ""}".trim())
+        }
     }
 
     // --- Arti ---------------------------------------------------------------
@@ -152,7 +195,7 @@ class TorEngine(context: Context) : VpnEngine {
             .openConnection(proxy) as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
-        conn.setRequestProperty("User-Agent", "ALKA-VPN")
+        conn.setRequestProperty("User-Agent", "ALKANG")
         try {
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)

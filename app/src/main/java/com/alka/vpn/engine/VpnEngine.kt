@@ -6,8 +6,15 @@ import kotlinx.coroutines.flow.StateFlow
 data class ServerInfo(
     val country: String,
     val name: String,
-    val latencyMs: Long? = null
-)
+    val latencyMs: Long? = null,
+    val city: String? = null,
+    val countryCode: String? = null,
+    val ip: String? = null,
+    val isp: String? = null
+) {
+    /** Flag emoji for [countryCode], or empty when unknown. */
+    val flagEmoji: String get() = ExitLocation.flagEmoji(countryCode)
+}
 
 /**
  * Real engine states. [Connected] may ONLY be emitted after the underlying

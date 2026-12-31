@@ -18,13 +18,9 @@ import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
-import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
-import java.net.URL
 
 /**
  * Real Xray-core engine (v2rayNG-style) via AndroidLibXrayLite (libv2ray.aar).
@@ -73,16 +69,17 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 val delayMs = startCore(profile, settings)
                 SocksTun.start(appContext, settings, XrayConfig.SOCKS_PORT)
                 tunRunning = true
-                val exitIp = runCatching { fetchExitIp() }.getOrNull()
+                val since = System.currentTimeMillis()
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
                         country = profile.name,
-                        name = exitIp ?: "${profile.address}:${profile.port}",
+                        name = profile.name,
                         latencyMs = delayMs
                     ),
-                    sinceEpochMs = System.currentTimeMillis()
+                    sinceEpochMs = since
                 )
-                LogStore.log("xray", "Connected via ${profile.name}, delay ${delayMs}ms, exit ${exitIp ?: "?"}")
+                LogStore.log("xray", "Connected via ${profile.name}, delay ${delayMs}ms")
+                enrichExitLocation(profile.name, delayMs, since)
             }
         } catch (e: Exception) {
             LogStore.log("xray", "Connect failed: ${e.message}")
@@ -116,6 +113,20 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         }
 
     fun coreVersion(): String = runCatching { Libv2ray.checkVersionX() }.getOrDefault("")
+
+    /** Local SOCKS port of the running core (for ExitLocation/SpeedTest). */
+    val socksPort: Int get() = XrayConfig.SOCKS_PORT
+
+    fun isCoreRunning(): Boolean = runCatching { controller?.isRunning == true }.getOrDefault(false)
+
+    /** Real health check: core running + a quick request through the tunnel. */
+    suspend fun healthCheck(): Boolean {
+        if (!isCoreRunning()) return false
+        return withContext(Dispatchers.IO) {
+            runCatching { controller?.measureDelay(DELAY_TEST_URL, 5) ?: -1L }
+                .getOrDefault(-1L) >= 0
+        }
+    }
 
     private fun ensureEnv() {
         if (envInitialized) return
@@ -167,18 +178,28 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         throw IllegalStateException("پورت SOCKS هسته Xray باز نشد")
     }
 
-    private fun fetchExitIp(): String {
-        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", XrayConfig.SOCKS_PORT))
-        val conn = URL("https://api.ipify.org?format=json").openConnection(proxy)
-            as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 10_000
-        conn.setRequestProperty("User-Agent", "ALKA-VPN")
-        try {
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            return JSONObject(body).optString("ip").ifBlank { throw IllegalStateException("no ip") }
-        } finally {
-            conn.disconnect()
+    /**
+     * Best-effort exit location through the tunnel; updates the Connected
+     * state in place (only if this same connection is still up) so a slow
+     * lookup never delays or breaks an already-verified connection.
+     */
+    private fun enrichExitLocation(profileName: String, delayMs: Long, since: Long) {
+        scope.launch {
+            val loc = ExitLocation.fetch(XrayConfig.SOCKS_PORT) ?: return@launch
+            val current = _state.value as? EngineState.Connected ?: return@launch
+            if (current.sinceEpochMs != since) return@launch
+            _state.value = current.copy(
+                server = ServerInfo(
+                    country = loc.country ?: profileName,
+                    name = profileName,
+                    latencyMs = delayMs,
+                    city = loc.city,
+                    countryCode = loc.countryCode,
+                    ip = loc.ip,
+                    isp = loc.isp
+                )
+            )
+            LogStore.log("xray", "Exit ${loc.ip} ${loc.country ?: ""} ${loc.city ?: ""}".trim())
         }
     }
 
