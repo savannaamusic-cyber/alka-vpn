@@ -107,12 +107,11 @@ fun HomeScreen(
 
         Spacer(Modifier.weight(1f))
 
-        // The one and only connect button.
-        SpiderConnectButton(
+        // The one and only connect button: native red rocker switch.
+        RockerConnectButton(
             state = state,
             hapticsEnabled = settings.haptics,
-            onClick = onConnectTap,
-            size = 200.dp
+            onClick = onConnectTap
         )
 
         Spacer(Modifier.height(20.dp))
