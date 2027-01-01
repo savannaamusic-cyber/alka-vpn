@@ -33,6 +33,31 @@ data class ExitLocation(
                 }.getOrNull()
         }
 
+        suspend fun fetchDirect(): ExitLocation? = withContext(Dispatchers.IO) {
+            runCatching {
+                parseIpApi(getDirect("http://ip-api.com/json/?fields=status,country,countryCode,city,isp,query"))
+            }.getOrNull()
+                ?: runCatching { parseIpapiCo(getDirect("https://ipapi.co/json/")) }.getOrNull()
+                ?: runCatching {
+                    parseIpify(getDirect("https://api.ipify.org?format=json"))
+                }.getOrNull()
+        }
+
+        private fun getDirect(url: String): String {
+            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            conn.setRequestProperty("User-Agent", "ALKANG")
+            try {
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException("HTTP ${conn.responseCode} from $url")
+                }
+                return conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+        }
+
         private fun get(socksPort: Int, url: String): String {
             val response = SocksHttp.get(socksPort, url, TIMEOUT_MS)
             if (response.status !in 200..299) {

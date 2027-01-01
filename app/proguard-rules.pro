@@ -5,3 +5,7 @@
 
 -dontwarn libv2ray.**
 -dontwarn go.**
+-keep class com.tim.** { *; }
+-keep class net.openvpn.** { *; }
+-dontwarn com.tim.**
+-dontwarn net.openvpn.**

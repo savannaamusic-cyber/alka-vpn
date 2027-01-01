@@ -70,13 +70,15 @@ fun AppSettingsScreen(
     vm: MainViewModel,
     onOpenDns: () -> Unit,
     onOpenAdvanced: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    onOpenOpenVpn: () -> Unit = {}
 ) {
     val settings by vm.settings.collectAsState()
     val effective by vm.effectiveEngine.collectAsState()
     val autoTor by vm.autoTor.collectAsState()
     val warpAccount by vm.warpAccount.collectAsState()
     val warpBusy by vm.warpBusy.collectAsState()
+    val ovpnProfiles by vm.ovpnProfiles.collectAsState()
     val context = LocalContext.current
     var open by remember { mutableStateOf<String?>(null) }
     fun toggle(name: String) { open = if (open == name) null else name }
@@ -101,6 +103,7 @@ fun AppSettingsScreen(
                 effective == EffectiveEngine.XRAY -> "کانفیگ"
                 effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
                 effective == EffectiveEngine.DPI -> "DPI"
+                effective == EffectiveEngine.OPENVPN -> "OpenVPN"
                 autoTor -> "Tor (کانفیگ نداری)"
                 else -> "Tor"
             }, Icons.Filled.Link,
@@ -113,6 +116,7 @@ fun AppSettingsScreen(
                         effective == EffectiveEngine.XRAY -> "کانفیگ"
                         effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
                         effective == EffectiveEngine.DPI -> "DPI"
+                        effective == EffectiveEngine.OPENVPN -> "OpenVPN"
                         autoTor -> "Tor (کانفیگ نداری)"
                         else -> "Tor"
                     },
@@ -122,7 +126,7 @@ fun AppSettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 EngineOptionRow(
                     "ترکیبی",
-                    "خودش یکی‌یکی امتحان می‌کنه: DPI، وارپ MASQUE، وارپ WireGuard، Tor",
+                    "خودش یکی‌یکی امتحان می‌کنه: وارپ خودکار، Tor، کانفیگ",
                     settings.combinedMode
                 ) { vm.settingsRepo.update { it.copy(combinedMode = true) } }
                 EngineOptionRow(
@@ -164,6 +168,11 @@ fun AppSettingsScreen(
                     !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
                         settings.warpMode == WarpMode.CLOUDFLARE
                 ) { vm.setWarpMode(WarpMode.CLOUDFLARE) }
+                EngineOptionRow(
+                    "OpenVPN",
+                    "کانفیگ‌های .ovpn خودت",
+                    !settings.combinedMode && settings.engineMode == EngineMode.OPENVPN
+                ) { vm.setEngineMode(EngineMode.OPENVPN) }
                 EngineOptionRow(
                     "DPI",
                     "سریع‌ترینه؛ آی‌پی عوض نمی‌شه، فقط فیلتر رو دور می‌زنه",
@@ -433,6 +442,28 @@ fun AppSettingsScreen(
         }
 
         CategoryCard(
+            "OpenVPN",
+            ovpnProfiles.size.let {
+                if (it == 0) "کانفیگ .ovpn اضافه کن" else "$it کانفیگ داری"
+            },
+            Icons.Filled.Lock,
+            open == "OpenVPN", { toggle("OpenVPN") }
+        ) {
+            Column {
+                Text(
+                    "فایل .ovpn رو اضافه کن و انتخابش کن. توی تلگرام هم روی فایل " +
+                        "بزنی ALKANG توی لیست میاد.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onOpenOpenVpn, shape = RoundedCornerShape(50)) {
+                    Text("کانفیگ‌های OpenVPN", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        CategoryCard(
             "کانفیگ‌ها", "پورت، مسیر و این چیزا", Icons.AutoMirrored.Filled.List,
             open == "کانفیگ‌ها", { toggle("کانفیگ‌ها") }
         ) {
@@ -482,7 +513,7 @@ fun AppSettingsScreen(
                 ) { v -> vm.settingsRepo.update { it.copy(haptics = v) } }
                 SettingSwitchRow(
                     "انیمیشن‌ها",
-                    "تمساح توی بخش درباره",
+                    "حرکت‌های کوچیک برنامه",
                     settings.animations
                 ) { v -> vm.settingsRepo.update { it.copy(animations = v) } }
             }
@@ -538,7 +569,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره", "نسخه 4.0.0", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره", "نسخه 4.1.0", onOpenAbout)
 
         
         }
@@ -688,31 +719,47 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 4.0.0",
+            "نسخه 4.1.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        val settings by vm.settings.collectAsState()
-        val state by vm.engineState.collectAsState()
-        Croc3dView(
-            state = state,
-            animationsEnabled = settings.animations,
-            modifier = Modifier
+        Spacer(Modifier.height(16.dp))
+        val context = LocalContext.current
+        GlassCard(
+            Modifier
                 .fillMaxWidth()
-                .height(180.dp)
-        )
-        Spacer(Modifier.height(8.dp))
+                .clickable {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/PVALKA"))
+                        )
+                    }
+                }
+        ) {
+            Text(
+                "تلگرام: PVALKA",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                "بزن روش تا باز بشه",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Text(
-                "چهار راه برای وصل‌شدن داری:\n" +
+                "چند راه برای وصل‌شدن داری:\n" +
                     "• کانفیگ: سرورهای خودت\n" +
                     "• Tor: رایگان، کندتر\n" +
                     "• وارپ: رایگان و سریع، MASQUE یا WireGuard\n" +
-                    "• DPI: سریع‌ترین، ولی آی‌پی عوض نمی‌شه\n\n" +
+                    "• DPI: سریع‌ترین، ولی آی‌پی عوض نمی‌شه\n" +
+                    "• OpenVPN: کانفیگ‌های .ovpn خودت\n\n" +
                     "«متصل» رو فقط وقتی می‌گه که واقعاً وصل شده باشه.\n\n" +
-                    "ساخته‌شده با: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · lyrebird + Snowflake (BSD) · " +
-                    "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · usque (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
+                    "ساخته‌شده با: Xray-core (MPL 2.0) · Arti (MIT/Apache) · lyrebird + Snowflake (BSD) · " +
+                    "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · usque (MIT) · OpenVPN3 via tim06/VPNProtocols (Apache 2.0) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

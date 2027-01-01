@@ -2,6 +2,7 @@ package com.alka.vpn
 
 import com.alka.vpn.dns.DnsValidation
 import com.alka.vpn.engine.DpiPreset
+import com.alka.vpn.engine.OvpnConfig
 import com.alka.vpn.engine.ExitLocation
 import com.alka.vpn.engine.WarpAccount
 import com.alka.vpn.engine.WarpApi
@@ -1098,6 +1099,30 @@ class AlkaUnitTest {
         DpiPreset.entries.forEach { preset ->
             assertEquals("127.0.0.1", preset.args(10810)[1])
         }
+    }
+
+    @Test
+    fun ovpnConfig_detectAuthAndInjectCredentials() {
+        val config = "client\ndev tun\nproto udp\nremote vpn.example.com 1194\nauth-user-pass\n<ca>\nx\n</ca>\n"
+        assertTrue(OvpnConfig.looksValid(config))
+        assertTrue(OvpnConfig.needsAuth(config))
+        assertEquals("vpn.example.com", OvpnConfig.remoteHost(config))
+        val withCreds = OvpnConfig.withCredentials(config, "user1", "pass1")
+        assertFalse(OvpnConfig.needsAuth(withCreds))
+        assertTrue(withCreds.contains("<auth-user-pass>\nuser1\npass1\n</auth-user-pass>"))
+        assertFalse(withCreds.lineSequence().any { it.trim() == "auth-user-pass" })
+        assertFalse(OvpnConfig.looksValid("hello world"))
+        assertEquals("my-server", OvpnConfig.displayName("my-server.ovpn", config))
+    }
+
+    @Test
+    fun engineResolver_openVpn() {
+        assertEquals(
+            EffectiveEngine.OPENVPN,
+            EngineResolver.resolve(EngineMode.OPENVPN, hasSelectedProfile = false)
+        )
+        assertFalse(EngineResolver.isAutoTor(EngineMode.OPENVPN, false))
+        assertFalse(EngineResolver.isAutoTor(EngineMode.WARP, false))
     }
 
     @Test

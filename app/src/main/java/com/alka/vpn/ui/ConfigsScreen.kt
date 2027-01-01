@@ -655,6 +655,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                     when {
                         effective == EffectiveEngine.WARP -> "وارپ"
                         effective == EffectiveEngine.DPI -> "DPI"
+                        effective == EffectiveEngine.OPENVPN -> "OpenVPN"
                         selectedProfile != null ->
                             "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
                         autoTor -> "Tor (کانفیگ نداری)"
