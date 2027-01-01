@@ -80,9 +80,17 @@ jobs:
           chmod 600 "$RUNNER_TEMP/alkang-upload.p12"
 
       - name: Unit tests
+        env:
+          ALKANG_KEYSTORE_PATH: ${{ runner.temp }}/alkang-upload.p12
+          ALKANG_KEYSTORE_PASSWORD: ${{ secrets.ALKANG_KEYSTORE_PASSWORD }}
+          ALKANG_KEY_ALIAS: ${{ secrets.ALKANG_KEY_ALIAS }}
         run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Lint
+        env:
+          ALKANG_KEYSTORE_PATH: ${{ runner.temp }}/alkang-upload.p12
+          ALKANG_KEYSTORE_PASSWORD: ${{ secrets.ALKANG_KEYSTORE_PASSWORD }}
+          ALKANG_KEY_ALIAS: ${{ secrets.ALKANG_KEY_ALIAS }}
         run: ./gradlew lintDebug --stacktrace
 
       - name: Build signed release APK + AAB
