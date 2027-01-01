@@ -1,11 +1,20 @@
-# ALKANG 3.9.0
+# ALKANG 4.0.0
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
 themes, and four real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 22), so v3.9.0 installs as
+applicationId stays `com.alka.vpn` (versionCode 25), so v4.0.0 installs as
 an update over earlier versions and keeps profiles/settings.
+
+**4.0.0:** Bigger native red rocker. WARP has four manual modes
+(auto, MASQUE, WireGuard, Cloudflare direct) in Settings, with an
+optional CDN combination (built-in plus user IPs as alternate
+endpoints, user domains as SNI/front). Auto tries MASQUE, WireGuard,
+Cloudflare direct and MASQUE direct with backoff, verifying inside
+the tunnel before reporting connected. Home only shows the switch,
+speed, exit location with flag and the current method; all
+connection settings live in Settings.
 
 **3.9.0:** Settings is now seven collapsible categories (connection,
 WARP, Tor and bridges, CDN, DPI, configs, app) with a one-line summary

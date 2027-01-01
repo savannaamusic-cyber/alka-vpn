@@ -35,24 +35,69 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     @Volatile private var activeSocksPort: Int = 10808
     @Volatile private var masqueProcess: Process? = null
     @Volatile private var masqueActive = false
+    @Volatile private var connectToken = 0
 
     override fun isConfigured(): Boolean = true
 
     override suspend fun connect(settings: AppSettings) {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
-        if (settings.warpMode == WarpMode.MASQUE) {
-            connectMasque(settings)
-            return
+        val token = ++connectToken
+        when (settings.warpMode) {
+            WarpMode.MASQUE -> connectMasque(settings, settings.warpCdnEnabled, true)
+            WarpMode.WIREGUARD ->
+                connectWireGuard(settings, settings.warpCdnEnabled, "وارپ WireGuard", true)
+            WarpMode.CLOUDFLARE ->
+                connectWireGuard(settings, false, "وارپ کلودفلر", true)
+            WarpMode.AUTO -> connectAuto(settings, token)
         }
+    }
+
+    private suspend fun connectAuto(settings: AppSettings, token: Int) {
+        val attempts: List<suspend () -> Boolean> = listOf(
+            { connectMasque(settings, settings.warpCdnEnabled, false) },
+            {
+                connectWireGuard(
+                    settings, settings.warpCdnEnabled, "وارپ WireGuard", false
+                )
+            },
+            { connectWireGuard(settings, false, "وارپ کلودفلر", false) },
+            { connectMasque(settings, false, false) }
+        )
+        val labels = listOf("MASQUE", "WireGuard", "Cloudflare direct", "MASQUE direct")
+        for ((index, attempt) in attempts.withIndex()) {
+            if (token != connectToken) return
+            LogStore.log("warp", "Auto attempt ${index + 1}/${attempts.size}: ${labels[index]}")
+            if (attempt()) {
+                LogStore.log("warp", "Auto connected via ${labels[index]}")
+                return
+            }
+            if (token != connectToken) return
+            if (index < attempts.lastIndex) {
+                val backoff = 1_000L * (index + 1)
+                LogStore.log("warp", "Auto retry in ${backoff}ms")
+                delay(backoff)
+            }
+        }
+        if (token == connectToken) {
+            fail("وارپ وصل نشد. همه راه‌ها رو امتحان کرد؛ Tor یا کانفیگ رو بزن.")
+        }
+    }
+
+    private suspend fun connectWireGuard(
+        settings: AppSettings,
+        useCdn: Boolean,
+        label: String,
+        reportFailure: Boolean
+    ): Boolean {
         val gen = ++generation
         activeSocksPort = settings.socksPort
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         _state.value = EngineState.Connecting
-        LogStore.log("warp", "Connect requested (WireGuard)")
+        LogStore.log("warp", "Connect requested ($label, cdn=$useCdn)")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
-            "Cloudflare WARP", connected = false
+            label, connected = false
         )
         try {
             withContext(Dispatchers.IO) {
@@ -65,12 +110,13 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 checkAttempt(gen, deadline)
                 var lastError: Exception? = null
                 var trace: Map<String, String>? = null
-                val cdnIps = if (settings.cdnManual) {
-                    CdnLists.parseIps(settings.cdnIps).values
+                val cdnIps = if (useCdn) {
+                    CdnLists.warpCdnIps(settings.cdnManual, settings.cdnIps)
                 } else {
                     emptyList()
                 }
-                for (endpoint in CdnLists.warpEndpoints(cdnIps, account.endpoints())) {
+                val endpoints = CdnLists.warpEndpoints(cdnIps, account.endpoints())
+                for ((endpointIndex, endpoint) in endpoints.withIndex()) {
                     checkAttempt(gen, deadline)
                     try {
                         startCore(account, endpoint, settings, deadline, gen)
@@ -85,6 +131,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                     }
                     teardown()
                     if (System.currentTimeMillis() >= deadline) break
+                    if (endpointIndex < endpoints.lastIndex) delay(700)
                 }
                 val verified = trace ?: throw (lastError
                     ?: IllegalStateException("وارپ وصل نشد"))
@@ -94,7 +141,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
                         country = "Cloudflare WARP",
-                        name = "وارپ WireGuard",
+                        name = label,
                         countryCode = verified["loc"],
                         ip = exitIp
                     ),
@@ -104,32 +151,41 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 notifyConnected(null, exitIp)
                 enrichExitLocation(since, gen, settings.socksPort)
             }
+            return true
         } catch (e: ConnectCancelled) {
             LogStore.log("warp", "Connect cancelled by user")
             withContext(Dispatchers.IO) { teardown() }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+            return false
         } catch (e: Exception) {
-            LogStore.log("warp", "Connect failed: ${e.message}")
+            LogStore.log("warp", "Connect failed ($label): ${e.message}")
             withContext(Dispatchers.IO) { teardown() }
             AlkaVpnService.stop(appContext)
-            if (gen != generation) {
-                if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+            if (gen != generation || !reportFailure) {
+                if (_state.value !is EngineState.Connected) {
+                    _state.value = EngineState.Disconnected
+                }
             } else {
                 fail(shortError(e))
             }
+            return false
         }
     }
 
 
-    private suspend fun connectMasque(settings: AppSettings) {
+    private suspend fun connectMasque(
+        settings: AppSettings,
+        useCdn: Boolean,
+        reportFailure: Boolean
+    ): Boolean {
         val gen = ++generation
         masqueActive = true
         activeSocksPort = MASQUE_SOCKS_PORT
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + MASQUE_TIMEOUT_MS
         _state.value = EngineState.Connecting
-        LogStore.log("warp", "Connect requested (MASQUE)")
+        LogStore.log("warp", "Connect requested (MASQUE, cdn=$useCdn)")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
             "وارپ MASQUE", connected = false
@@ -137,30 +193,32 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         try {
             withContext(Dispatchers.IO) {
                 val config = ensureMasqueConfig(deadline, gen)
-                val manualIps = if (settings.cdnManual) {
-                    CdnLists.parseIps(settings.cdnIps).values
+                val manualIps = if (useCdn) {
+                    CdnLists.warpCdnIps(settings.cdnManual, settings.cdnIps).take(6)
                 } else {
                     emptyList()
                 }
-                val manualDomains = if (settings.cdnManual) {
+                val manualDomains = if (useCdn && settings.cdnManual) {
                     CdnLists.parseDomains(settings.cdnDomains).values
                 } else {
                     emptyList()
                 }
                 val attempts = mutableListOf<Pair<String?, Boolean>>()
-                for (ip in manualIps) attempts += ip to false
+                for (ip in manualIps.take(3)) attempts += ip to false
                 attempts += null to false
-                for (ip in manualIps) attempts += ip to true
+                for (ip in manualIps.drop(3)) attempts += ip to false
                 attempts += null to true
+                for (ip in manualIps.take(3)) attempts += ip to true
                 var trace: Map<String, String>? = null
                 var lastError: Exception? = null
-                for ((ip, http2) in attempts) {
+                for ((attemptIndex, attempt) in attempts.withIndex()) {
+                    val (ip, http2) = attempt
                     checkAttempt(gen, deadline)
                     try {
                         startMasqueProcess(config, ip, http2, manualDomains.firstOrNull(), settings)
                         trace = verifyWarp(
                             MASQUE_SOCKS_PORT,
-                            minOf(deadline, System.currentTimeMillis() + 20_000),
+                            minOf(deadline, System.currentTimeMillis() + 14_000),
                             gen
                         )
                         if (trace != null) break
@@ -177,6 +235,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                     stopMasqueProcess()
                     SocksTun.stop(appContext)
                     if (System.currentTimeMillis() >= deadline) break
+                    if (attemptIndex < attempts.lastIndex) delay(700)
                 }
                 val verified = trace ?: throw (lastError
                     ?: IllegalStateException("وارپ MASQUE وصل نشد"))
@@ -198,20 +257,25 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 notifyConnected(null, exitIp)
                 enrichExitLocation(since, gen, MASQUE_SOCKS_PORT)
             }
+            return true
         } catch (e: ConnectCancelled) {
             LogStore.log("warp", "MASQUE connect cancelled by user")
             withContext(Dispatchers.IO) { teardownMasque() }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+            return false
         } catch (e: Exception) {
             LogStore.log("warp", "MASQUE connect failed: ${e.message}")
             withContext(Dispatchers.IO) { teardownMasque() }
             AlkaVpnService.stop(appContext)
-            if (gen != generation) {
-                if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+            if (gen != generation || !reportFailure) {
+                if (_state.value !is EngineState.Connected) {
+                    _state.value = EngineState.Disconnected
+                }
             } else {
                 fail(shortError(e))
             }
+            return false
         }
     }
 
@@ -357,6 +421,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     }
 
     override suspend fun disconnect() {
+        connectToken++
         generation++
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting

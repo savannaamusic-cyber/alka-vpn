@@ -134,7 +134,7 @@ fun PowerConnectButton(
             if (lampAlpha > 0.01f || errorFlash > 0.01f) {
                 Box(
                     Modifier
-                        .size(215.dp)
+                        .size(272.dp)
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
@@ -150,7 +150,7 @@ fun PowerConnectButton(
 
             Box(
                 modifier = Modifier
-                    .size(width = 150.dp, height = 186.dp)
+                    .size(width = 190.dp, height = 235.dp)
                     .shadow(
                         elevation = 22.dp,
                         shape = RoundedCornerShape(8.dp),
@@ -177,7 +177,7 @@ fun PowerConnectButton(
                         role = Role.Button
                         contentDescription = label
                     }
-                    .padding(15.dp)
+                    .padding(18.dp)
             ) {
                 Box(
                     Modifier

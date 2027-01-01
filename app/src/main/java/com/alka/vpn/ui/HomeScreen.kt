@@ -2,7 +2,6 @@ package com.alka.vpn.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -174,10 +173,7 @@ fun HomeScreen(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onOpenConfigs() }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
         Text(
             "لوکیشن: $locationText",
@@ -207,12 +203,6 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
-            }
-        } else if (effective == EffectiveEngine.TOR && state is EngineState.Disconnected &&
-            selectedProfile == null
-        ) {
-            TextButton(onClick = onOpenConfigs) {
-                Text("کانفیگ اضافه کن", fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(12.dp))

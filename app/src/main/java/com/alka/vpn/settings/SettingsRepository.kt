@@ -16,8 +16,10 @@ enum class EngineMode { AUTO, TOR, XRAY, WARP, DPI }
 enum class EffectiveEngine { TOR, XRAY, WARP, DPI }
 
 enum class WarpMode(val labelFa: String) {
+    AUTO("خودکار"),
     MASQUE("MASQUE"),
-    WIREGUARD("WireGuard")
+    WIREGUARD("WireGuard"),
+    CLOUDFLARE("کلودفلر")
 }
 
 object EngineResolver {
@@ -74,7 +76,8 @@ data class AppSettings(
     val torConnectMode: TorConnectMode = TorConnectMode.AUTO_CDN,
     val torManualBridges: String = "",
     val dpiPreset: DpiPreset = DpiPreset.AUTO,
-    val warpMode: WarpMode = WarpMode.MASQUE,
+    val warpMode: WarpMode = WarpMode.AUTO,
+    val warpCdnEnabled: Boolean = true,
     val combinedMode: Boolean = false,
     val cdnManual: Boolean = false,
     val cdnIps: String = "",
@@ -157,8 +160,9 @@ class SettingsRepository(context: Context) {
                 DpiPreset.valueOf(prefs.getString("dpiPreset", "AUTO")!!)
             }.getOrDefault(DpiPreset.AUTO),
             warpMode = runCatching {
-                WarpMode.valueOf(prefs.getString("warpMode", "MASQUE")!!)
-            }.getOrDefault(WarpMode.MASQUE),
+                WarpMode.valueOf(prefs.getString("warpMode", "AUTO")!!)
+            }.getOrDefault(WarpMode.AUTO),
+            warpCdnEnabled = prefs.getBoolean("warpCdnEnabled", true),
             combinedMode = prefs.getBoolean("combinedMode", false),
             cdnManual = prefs.getBoolean("cdnManual", false),
             cdnIps = prefs.getString("cdnIps", "") ?: "",
@@ -202,6 +206,7 @@ class SettingsRepository(context: Context) {
             .putString("torManualBridges", next.torManualBridges)
             .putString("dpiPreset", next.dpiPreset.name)
             .putString("warpMode", next.warpMode.name)
+            .putBoolean("warpCdnEnabled", next.warpCdnEnabled)
             .putBoolean("combinedMode", next.combinedMode)
             .putBoolean("cdnManual", next.cdnManual)
             .putString("cdnIps", next.cdnIps)

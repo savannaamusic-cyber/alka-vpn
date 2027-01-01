@@ -7,6 +7,20 @@ data class CdnParseResult(
 
 object CdnLists {
 
+    val builtinWarpIps = listOf(
+        "162.159.192.1",
+        "162.159.193.1",
+        "188.114.96.1",
+        "188.114.97.1",
+        "188.114.98.1",
+        "188.114.99.1"
+    )
+
+    fun warpCdnIps(manual: Boolean, manualText: String): List<String> {
+        val manualIps = if (manual) parseIps(manualText).values else emptyList()
+        return (manualIps + builtinWarpIps).distinct()
+    }
+
     fun parseIps(text: String): CdnParseResult {
         val entries = splitEntries(text)
         val out = mutableListOf<String>()

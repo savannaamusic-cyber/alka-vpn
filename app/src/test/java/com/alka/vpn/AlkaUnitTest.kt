@@ -975,6 +975,11 @@ class AlkaUnitTest {
         assertEquals("162.159.192.1:2408", endpoints[0])
         assertEquals("162.159.192.1:500", endpoints[1])
         assertEquals(4, endpoints.size)
+        val autoIps = CdnLists.warpCdnIps(false, "")
+        assertEquals(CdnLists.builtinWarpIps, autoIps)
+        val manualFirst = CdnLists.warpCdnIps(true, "203.0.113.7\n162.159.192.1")
+        assertEquals("203.0.113.7", manualFirst[0])
+        assertEquals(1, manualFirst.count { it == "162.159.192.1" })
     }
 
     @Test

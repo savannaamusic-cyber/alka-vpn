@@ -141,6 +141,12 @@ fun AppSettingsScreen(
                     !settings.combinedMode && settings.engineMode == EngineMode.TOR
                 ) { vm.setEngineMode(EngineMode.TOR) }
                 EngineOptionRow(
+                    "وارپ خودکار",
+                    "خودش بهترین راه وارپ رو پیدا می‌کنه",
+                    !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
+                        settings.warpMode == WarpMode.AUTO
+                ) { vm.setWarpMode(WarpMode.AUTO) }
+                EngineOptionRow(
                     "وارپ MASQUE",
                     "وارپ با روش جدید کلادفلر؛ آی‌پی عوض می‌شه",
                     !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
@@ -152,6 +158,12 @@ fun AppSettingsScreen(
                     !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
                         settings.warpMode == WarpMode.WIREGUARD
                 ) { vm.setWarpMode(WarpMode.WIREGUARD) }
+                EngineOptionRow(
+                    "وارپ کلودفلر",
+                    "مستقیم با خود کلادفلر، بدون CDN",
+                    !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
+                        settings.warpMode == WarpMode.CLOUDFLARE
+                ) { vm.setWarpMode(WarpMode.CLOUDFLARE) }
                 EngineOptionRow(
                     "DPI",
                     "سریع‌ترینه؛ آی‌پی عوض نمی‌شه، فقط فیلتر رو دور می‌زنه",
@@ -168,7 +180,9 @@ fun AppSettingsScreen(
         }
 
         CategoryCard(
-            "وارپ", if (warpAccount != null) "حساب داری" else "حساب نداری؛ خودش می‌سازه", Icons.Filled.Cloud,
+            "وارپ", "الان: وارپ ${settings.warpMode.labelFa}" +
+                if (settings.warpCdnEnabled) " · CDN روشن" else " · CDN خاموش",
+            Icons.Filled.Cloud,
             open == "وارپ", { toggle("وارپ") }
         ) {
             Column {
@@ -180,11 +194,31 @@ fun AppSettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "MASQUE یا WireGuard رو از «روش اتصال» بالا انتخاب کن.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                EngineOptionRow(
+                    "وارپ خودکار",
+                    "خودش بهترین راه رو پیدا می‌کنه",
+                    settings.warpMode == WarpMode.AUTO
+                ) { vm.setWarpMode(WarpMode.AUTO) }
+                EngineOptionRow(
+                    "وارپ MASQUE",
+                    "روش جدید کلادفلر",
+                    settings.warpMode == WarpMode.MASQUE
+                ) { vm.setWarpMode(WarpMode.MASQUE) }
+                EngineOptionRow(
+                    "وارپ WireGuard",
+                    "روش قدیمی و معروفش",
+                    settings.warpMode == WarpMode.WIREGUARD
+                ) { vm.setWarpMode(WarpMode.WIREGUARD) }
+                EngineOptionRow(
+                    "وارپ کلودفلر",
+                    "مستقیم با خود کلادفلر، بدون CDN",
+                    settings.warpMode == WarpMode.CLOUDFLARE
+                ) { vm.setWarpMode(WarpMode.CLOUDFLARE) }
+                SettingSwitchRow(
+                    "CDN با وارپ",
+                    "آی‌پی‌های CDN رو هم به‌عنوان راه جایگزین امتحان می‌کنه",
+                    settings.warpCdnEnabled
+                ) { v -> vm.settingsRepo.update { it.copy(warpCdnEnabled = v) } }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (warpAccount != null) "حساب وارپ داری ✅"
@@ -504,7 +538,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره", "نسخه 3.9.0", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره", "نسخه 4.0.0", onOpenAbout)
 
         
         }
@@ -654,7 +688,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.9.0",
+            "نسخه 4.0.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
