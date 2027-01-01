@@ -1,6 +1,7 @@
 package com.alka.vpn.settings
 
 import android.content.Context
+import com.alka.vpn.engine.DpiPreset
 import com.alka.vpn.engine.TorConnectMode
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,13 +11,15 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class DnsMode { AUTO, CUSTOM, DOH, DOT }
 enum class SplitMode { OFF, INCLUDE, EXCLUDE }
 
-enum class EngineMode { AUTO, TOR, XRAY }
+enum class EngineMode { AUTO, TOR, XRAY, WARP, DPI }
 
-enum class EffectiveEngine { TOR, XRAY }
+enum class EffectiveEngine { TOR, XRAY, WARP, DPI }
 
 object EngineResolver {
     fun resolve(mode: EngineMode, hasSelectedProfile: Boolean): EffectiveEngine = when (mode) {
         EngineMode.TOR -> EffectiveEngine.TOR
+        EngineMode.WARP -> EffectiveEngine.WARP
+        EngineMode.DPI -> EffectiveEngine.DPI
         EngineMode.AUTO, EngineMode.XRAY ->
             if (hasSelectedProfile) EffectiveEngine.XRAY else EffectiveEngine.TOR
     }
@@ -64,7 +67,8 @@ data class AppSettings(
     val routingProxyDomains: String = "",
     val routingBlockDomains: String = "",
     val torConnectMode: TorConnectMode = TorConnectMode.AUTO_CDN,
-    val torManualBridges: String = ""
+    val torManualBridges: String = "",
+    val dpiPreset: DpiPreset = DpiPreset.AUTO
 ) {
 
     fun tunnelDnsServers(): List<String> = when (dnsMode) {
@@ -138,7 +142,10 @@ class SettingsRepository(context: Context) {
             torConnectMode = runCatching {
                 TorConnectMode.valueOf(prefs.getString("torConnectMode", "AUTO_CDN")!!)
             }.getOrDefault(TorConnectMode.AUTO_CDN),
-            torManualBridges = prefs.getString("torManualBridges", "") ?: ""
+            torManualBridges = prefs.getString("torManualBridges", "") ?: "",
+            dpiPreset = runCatching {
+                DpiPreset.valueOf(prefs.getString("dpiPreset", "AUTO")!!)
+            }.getOrDefault(DpiPreset.AUTO)
         )
     }
 
@@ -176,6 +183,7 @@ class SettingsRepository(context: Context) {
             .putString("routingBlockDomains", next.routingBlockDomains)
             .putString("torConnectMode", next.torConnectMode.name)
             .putString("torManualBridges", next.torManualBridges)
+            .putString("dpiPreset", next.dpiPreset.name)
             .apply()
     }
 

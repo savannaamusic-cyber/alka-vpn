@@ -113,10 +113,13 @@ fun HomeScreen(
         Text(
             when (state) {
                 is EngineState.Connected -> "متصل شد ✅"
-                EngineState.Connecting ->
-                    if (effective == EffectiveEngine.TOR)
+                EngineState.Connecting -> when (effective) {
+                    EffectiveEngine.TOR ->
                         "در حال اتصال به Tor" + (torMethod?.let { " · روش: $it" } ?: "") + "…"
-                    else "در حال اتصال…"
+                    EffectiveEngine.WARP -> "در حال اتصال به WARP…"
+                    EffectiveEngine.DPI -> "در حال اتصال DPI…"
+                    EffectiveEngine.XRAY -> "در حال اتصال…"
+                }
                 EngineState.Disconnecting -> "در حال قطع…"
                 is EngineState.Error -> "اتصال ناموفق بود"
                 EngineState.Disconnected -> "وصل نیستی"
@@ -138,6 +141,9 @@ fun HomeScreen(
             "کانفیگ: " + when {
                 effective == EffectiveEngine.XRAY && selectedProfile != null ->
                     "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
+                effective == EffectiveEngine.WARP -> "Cloudflare WARP (رایگان)"
+                effective == EffectiveEngine.DPI ->
+                    "DPI · ${settings.dpiPreset.labelFa}"
                 autoTor -> "Tor (خودکار — کانفیگی نیست)" +
                     (torMethod?.let { " · $it" } ?: "")
                 else -> "Tor (رایگان)" + (torMethod?.let { " · $it" } ?: "")
@@ -161,6 +167,8 @@ fun HomeScreen(
                     "${server.flagEmoji} $place".trim() +
                         (server.ip?.let { " · IP: $it" } ?: "")
                 }
+                effective == EffectiveEngine.DPI && connected != null ->
+                    "آی‌پی خودت (DPI آی‌پی رو عوض نمی‌کنه)"
                 connected != null -> "در حال تشخیص…"
                 else -> "بعد از اتصال مشخص می‌شود"
             },

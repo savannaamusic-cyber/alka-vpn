@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.R
 import com.alka.vpn.settings.EffectiveEngine
+import com.alka.vpn.engine.DpiPreset
 import com.alka.vpn.engine.TorBridges
 import com.alka.vpn.engine.TorConnectMode
 import com.alka.vpn.settings.EngineMode
@@ -62,6 +63,8 @@ fun AppSettingsScreen(
     val settings by vm.settings.collectAsState()
     val effective by vm.effectiveEngine.collectAsState()
     val autoTor by vm.autoTor.collectAsState()
+    val warpAccount by vm.warpAccount.collectAsState()
+    val warpBusy by vm.warpBusy.collectAsState()
     val context = LocalContext.current
 
     Column(
@@ -111,6 +114,8 @@ fun AppSettingsScreen(
                 Text(
                     "موتور فعلی: " + when {
                         effective == EffectiveEngine.XRAY -> "V2Ray / Xray"
+                        effective == EffectiveEngine.WARP -> "Cloudflare WARP (رایگان)"
+                        effective == EffectiveEngine.DPI -> "DPI (دورزدن فیلتر)"
                         autoTor -> "Tor (خودکار — کانفیگی نیست)"
                         else -> "Tor (رایگان)"
                     },
@@ -133,6 +138,16 @@ fun AppSettingsScreen(
                     "همیشه از شبکه Tor؛ بدون حساب و اشتراک، ولی کندتر",
                     settings.engineMode == EngineMode.TOR
                 ) { vm.setEngineMode(EngineMode.TOR) }
+                EngineOptionRow(
+                    "Cloudflare WARP (رایگان)",
+                    "سریع و بدون اشتراک؛ آی‌پی عوض می‌شه و خروجی از شبکه کلادفلره",
+                    settings.engineMode == EngineMode.WARP
+                ) { vm.setEngineMode(EngineMode.WARP) }
+                EngineOptionRow(
+                    "DPI (دورزدن فیلتر)",
+                    "بدون سرور و خیلی سریع؛ آی‌پی عوض نمی‌شه، فقط فیلتر DPI دور زده می‌شه",
+                    settings.engineMode == EngineMode.DPI
+                ) { vm.setEngineMode(EngineMode.DPI) }
             }
         }
 
@@ -204,6 +219,65 @@ fun AppSettingsScreen(
             }
         }
 
+        SectionTitle("Cloudflare WARP")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    "ترافیک تا کلادفلر رمزنگاری می‌شه و آی‌پی عوض می‌شه، ولی کلادفلر " +
+                        "مقصد اتصال‌ها رو می‌بینه و کشور خروجی قابل انتخاب نیست " +
+                        "(نزدیک‌ترین سرور). حساب رایگان WARP روی خود گوشی ساخته می‌شه و " +
+                        "کلیدش فقط داخل برنامه می‌مونه. روش ثبت غیررسمیه و ممکنه " +
+                        "کلادفلر روزی ببندتش.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (warpAccount != null) "حساب WARP ساخته شده ✅"
+                    else "هنوز حسابی ساخته نشده؛ اولین اتصال خودش می‌سازه.",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    Button(onClick = { vm.createWarpAccount() }, enabled = !warpBusy) {
+                        Text(
+                            if (warpBusy) "در حال انجام…" else "ساخت حساب جدید",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (warpAccount != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Button(onClick = { vm.deleteWarpAccount() }, enabled = !warpBusy) {
+                            Text("حذف حساب", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        SectionTitle("DPI — دورزدن فیلتر")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    "DPI سرور نداره: روی خود گوشی بسته‌ها رو طوری می‌فرسته که فیلترینگ " +
+                        "اسم سایت رو نفهمه. برای همین خیلی سریعه، ولی آی‌پی عوض نمی‌شه و " +
+                        "رمزنگاری هم نداره. اگه سایتی با آی‌پی بسته شده باشه، DPI جواب " +
+                        "نمی‌ده؛ اون‌وقت Tor یا WARP یا V2Ray بزن.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                DpiPreset.entries.forEach { preset ->
+                    EngineOptionRow(
+                        preset.labelFa,
+                        preset.descFa,
+                        settings.dpiPreset == preset
+                    ) { vm.settingsRepo.update { it.copy(dpiPreset = preset) } }
+                }
+            }
+        }
+
         SectionTitle("اتصال")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
@@ -271,7 +345,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.5.0 · موتورها و مجوزها", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.6.0 · موتورها و مجوزها", onOpenAbout)
 
         Spacer(Modifier.height(24.dp))
     }
@@ -365,7 +439,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.5.0",
+            "نسخه 3.6.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -385,10 +459,12 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
                 "موتورها (همه واقعی؛ «متصل» فقط بعد از تأیید تونل):\n" +
                     "• V2Ray / Xray: کانفیگ‌های شخصی vless/vmess/trojan/ss و اشتراک، " +
                     "با پینگ واقعی و TUN مستقیم مثل v2rayNG.\n" +
-                    "• Tor: رایگان و بدون حساب؛ وقتی کانفیگ V2Ray نیست، خودکار انتخاب می‌شه.\n\n" +
+                    "• Tor: رایگان و بدون حساب؛ وقتی کانفیگ V2Ray نیست، خودکار انتخاب می‌شه.\n" +
+                    "• Cloudflare WARP: رایگان و سریع؛ حساب روی گوشی ساخته می‌شه.\n" +
+                    "• DPI: دورزدن فیلتر روی خود گوشی، بدون تغییر آی‌پی.\n\n" +
                     "هسته Xray: ${vm.xrayCoreVersion().ifBlank { "—" }}\n\n" +
                     "مجوزها: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · IPtProxy (MIT) · " +
-                    "hev-socks5-tunnel (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
+                    "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

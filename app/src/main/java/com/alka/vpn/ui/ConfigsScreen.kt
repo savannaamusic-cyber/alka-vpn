@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.engine.EngineState
+import com.alka.vpn.settings.EffectiveEngine
 import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileTools
 import com.google.zxing.BarcodeFormat
@@ -126,6 +127,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
     val tcpPinging by vm.tcpPinging.collectAsState()
     val state by vm.engineState.collectAsState()
     val autoTor by vm.autoTor.collectAsState()
+    val effective by vm.effectiveEngine.collectAsState()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
@@ -652,6 +654,8 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 )
                 Text(
                     when {
+                        effective == EffectiveEngine.WARP -> "Cloudflare WARP (رایگان)"
+                        effective == EffectiveEngine.DPI -> "DPI (دورزدن فیلتر)"
                         selectedProfile != null ->
                             "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
                         autoTor -> "Tor (خودکار — کانفیگی نیست)"

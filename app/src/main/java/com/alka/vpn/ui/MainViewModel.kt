@@ -13,7 +13,11 @@ import com.alka.vpn.engine.EngineState
 import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.SpeedTest
 import com.alka.vpn.engine.TcpPing
+import com.alka.vpn.engine.DpiEngine
 import com.alka.vpn.engine.TorEngine
+import com.alka.vpn.engine.WarpAccount
+import com.alka.vpn.engine.WarpEngine
+import com.alka.vpn.engine.WarpStore
 import com.alka.vpn.engine.VpnEngine
 import com.alka.vpn.engine.XrayEngine
 import com.alka.vpn.monitor.NetworkMonitor
@@ -55,6 +59,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val torEngine = TorEngine(app)
     private val xrayEngine = XrayEngine(app, profileStore)
+    private val warpStore = WarpStore(app)
+    private val warpEngine = WarpEngine(app, warpStore)
+    private val dpiEngine = DpiEngine(app)
+
+    val warpAccount: StateFlow<WarpAccount?> = warpStore.account
+    private val _warpBusy = MutableStateFlow(false)
+    val warpBusy: StateFlow<Boolean> = _warpBusy.asStateFlow()
 
     private val _effectiveEngine = MutableStateFlow(EffectiveEngine.TOR)
     val effectiveEngine: StateFlow<EffectiveEngine> = _effectiveEngine.asStateFlow()
@@ -63,7 +74,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val autoTor: StateFlow<Boolean> = _autoTor.asStateFlow()
 
     val engine: VpnEngine
-        get() = if (_effectiveEngine.value == EffectiveEngine.XRAY) xrayEngine else torEngine
+        get() = when (_effectiveEngine.value) {
+            EffectiveEngine.XRAY -> xrayEngine
+            EffectiveEngine.WARP -> warpEngine
+            EffectiveEngine.DPI -> dpiEngine
+            EffectiveEngine.TOR -> torEngine
+        }
 
     private val _engineState = MutableStateFlow<EngineState>(EngineState.Disconnected)
     val engineState: StateFlow<EngineState> = _engineState.asStateFlow()
@@ -149,6 +165,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             xrayEngine.state.collect {
                 if (_effectiveEngine.value == EffectiveEngine.XRAY) _engineState.value = it
+            }
+        }
+        viewModelScope.launch {
+            warpEngine.state.collect {
+                if (_effectiveEngine.value == EffectiveEngine.WARP) _engineState.value = it
+            }
+        }
+        viewModelScope.launch {
+            dpiEngine.state.collect {
+                if (_effectiveEngine.value == EffectiveEngine.DPI) _engineState.value = it
             }
         }
         viewModelScope.launch {
@@ -253,6 +279,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             val ok = when (_effectiveEngine.value) {
                                 EffectiveEngine.XRAY -> xrayEngine.healthCheck()
                                 EffectiveEngine.TOR -> torEngine.healthCheck()
+                                EffectiveEngine.WARP -> warpEngine.healthCheck()
+                                EffectiveEngine.DPI -> dpiEngine.healthCheck()
                             }
                             if (ok) {
                                 LogStore.log("watchdog", "Network changed, tunnel healthy")
@@ -278,6 +306,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val ok = when (_effectiveEngine.value) {
                     EffectiveEngine.XRAY -> xrayEngine.healthCheck()
                     EffectiveEngine.TOR -> torEngine.healthCheck()
+                    EffectiveEngine.WARP -> warpEngine.healthCheck()
+                    EffectiveEngine.DPI -> dpiEngine.healthCheck()
                 }
                 if (ok) {
                     failures = 0
@@ -335,8 +365,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _speedTesting.value = true
         viewModelScope.launch {
             val port = when (_effectiveEngine.value) {
-                EffectiveEngine.XRAY -> settings.value.socksPort
+                EffectiveEngine.XRAY, EffectiveEngine.WARP -> settings.value.socksPort
                 EffectiveEngine.TOR -> TorEngine.SOCKS_PORT
+                EffectiveEngine.DPI -> DpiEngine.SOCKS_PORT
             }
             val result = runCatching { SpeedTest.downloadMbps(port) }.getOrNull()
             _speedMbps.value = result
@@ -354,6 +385,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { xrayEngine.disconnect() }
             runCatching { torEngine.disconnect() }
+            runCatching { warpEngine.disconnect() }
+            runCatching { dpiEngine.disconnect() }
             _engineState.value = EngineState.Disconnected
         }
     }
@@ -731,6 +764,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun xrayCoreVersion(): String = xrayEngine.coreVersion()
+
+    fun createWarpAccount() {
+        if (_warpBusy.value) return
+        _warpBusy.value = true
+        viewModelScope.launch {
+            val result = warpEngine.createNewAccount()
+            _warpBusy.value = false
+            _notice.value = if (result.isSuccess) {
+                "حساب جدید WARP ساخته شد ✅"
+            } else {
+                "ساخت حساب WARP ناموفق بود؛ اینترنت رو چک کن و دوباره تلاش کن."
+            }
+        }
+    }
+
+    fun deleteWarpAccount() {
+        if (_warpBusy.value) return
+        _warpBusy.value = true
+        viewModelScope.launch {
+            warpEngine.deleteAccount()
+            _warpBusy.value = false
+            _notice.value = "حساب WARP حذف شد؛ دفعه بعد که وصل بشی حساب تازه ساخته می‌شه."
+        }
+    }
 
     private fun startStats(sinceEpochMs: Long) {
         statsJob?.cancel()

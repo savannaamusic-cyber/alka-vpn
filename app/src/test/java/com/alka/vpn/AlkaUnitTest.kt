@@ -1,7 +1,12 @@
 package com.alka.vpn
 
 import com.alka.vpn.dns.DnsValidation
+import com.alka.vpn.engine.DpiPreset
 import com.alka.vpn.engine.ExitLocation
+import com.alka.vpn.engine.WarpAccount
+import com.alka.vpn.engine.WarpApi
+import com.alka.vpn.engine.WarpConfig
+import com.alka.vpn.engine.X25519
 import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.engine.TorBridges
@@ -21,6 +26,7 @@ import com.alka.vpn.xray.XrayOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 
 class AlkaUnitTest {
@@ -929,6 +935,121 @@ class AlkaUnitTest {
         assertTrue(
             TorBridges.snowflakeParam(TorBridges.builtinSnowflake, "ice")
                 .contains("stun:")
+        )
+    }
+
+    @Test
+    fun x25519_rfc7748Vector() {
+        fun hex(value: String): ByteArray =
+            value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val privateKey = hex(
+            "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"
+        )
+        val expected = hex(
+            "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+        )
+        assertTrue(X25519.publicKey(privateKey).contentEquals(expected))
+        val generated = X25519.generatePrivateKey()
+        assertEquals(32, generated.size)
+        assertEquals(32, X25519.publicKey(generated).size)
+    }
+
+    @Test
+    fun warp_parseRegisterResponse() {
+        val json = """
+            {
+              "id": "device-1",
+              "token": "token-1",
+              "config": {
+                "client_id": "AAEC",
+                "interface": {"addresses": {"v4": "172.16.0.2", "v6": "fd01::2"}},
+                "peers": [{
+                  "public_key": "peer-key",
+                  "endpoint": {
+                    "host": "engage.cloudflareclient.com",
+                    "v4": "162.159.192.1",
+                    "v6": "2606:4700:d0::1",
+                    "ports": [2408, 500]
+                  }
+                }]
+              }
+            }
+        """.trimIndent()
+        val account = WarpApi.parseRegisterResponse(json, "private-key")
+        assertEquals("device-1", account.deviceId)
+        assertEquals("peer-key", account.peerPublicKey)
+        assertEquals("172.16.0.2", account.addressV4)
+        assertEquals(
+            listOf("engage.cloudflareclient.com:2408", "engage.cloudflareclient.com:500"),
+            account.endpoints()
+        )
+        assertEquals(listOf(0, 1, 2), account.reserved())
+    }
+
+    @Test
+    fun warpConfig_wireguardOutbound() {
+        val account = WarpAccount(
+            privateKey = "private-key",
+            deviceId = "device-1",
+            token = "token-1",
+            peerPublicKey = "peer-key",
+            endpointHost = "engage.cloudflareclient.com",
+            endpointPorts = listOf(2408),
+            addressV4 = "172.16.0.2",
+            addressV6 = "fd01::2",
+            clientId = "AAEC"
+        )
+        val config = JSONObject(
+            WarpConfig.build(
+                account, "engage.cloudflareclient.com:2408",
+                listOf("1.1.1.1"), 1400, 10808, 10809, true
+            )
+        )
+        val outbound = config.getJSONArray("outbounds").getJSONObject(0)
+        assertEquals("wireguard", outbound.getString("protocol"))
+        val settings = outbound.getJSONObject("settings")
+        assertEquals("private-key", settings.getString("secretKey"))
+        assertEquals("172.16.0.2/32", settings.getJSONArray("address").getString(0))
+        assertEquals(1280, settings.getInt("mtu"))
+        assertTrue(settings.getBoolean("noKernelTun"))
+        val peer = settings.getJSONArray("peers").getJSONObject(0)
+        assertEquals("peer-key", peer.getString("publicKey"))
+        assertEquals("engage.cloudflareclient.com:2408", peer.getString("endpoint"))
+        assertEquals(3, settings.getJSONArray("reserved").length())
+        assertFalse(config.toString().contains("geoip:"))
+    }
+
+    @Test
+    fun warpTrace_parseAndDetect() {
+        val trace = "ip=1.2.3.4\nloc=DE\nwarp=on\n"
+        assertTrue(WarpApi.isWarpTrace(trace))
+        assertEquals("DE", WarpApi.parseTrace(trace)["loc"])
+        assertFalse(WarpApi.isWarpTrace("ip=1.2.3.4\nwarp=off\n"))
+    }
+
+    @Test
+    fun dpiPreset_args() {
+        assertEquals(
+            listOf("-i", "127.0.0.1", "-p", "10810", "--disorder", "1", "--auto=torst", "--tlsrec", "1+s"),
+            DpiPreset.AUTO.args(10810)
+        )
+        assertTrue(DpiPreset.SPLIT.args(10810).contains("--split"))
+        assertTrue(DpiPreset.DISORDER.args(10810).contains("--disorder"))
+        assertTrue(DpiPreset.FAKE.args(10810).contains("--fake"))
+        DpiPreset.entries.forEach { preset ->
+            assertEquals("127.0.0.1", preset.args(10810)[1])
+        }
+    }
+
+    @Test
+    fun engineResolver_warpAndDpi() {
+        assertEquals(
+            EffectiveEngine.WARP,
+            EngineResolver.resolve(EngineMode.WARP, hasSelectedProfile = true)
+        )
+        assertEquals(
+            EffectiveEngine.DPI,
+            EngineResolver.resolve(EngineMode.DPI, hasSelectedProfile = false)
         )
     }
 }

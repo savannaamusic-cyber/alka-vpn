@@ -53,6 +53,30 @@ jobs:
           done
           ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libhev-socks5-tunnel.so
 
+      - name: Build ByeDPI native executable
+        env:
+          BYEDPI_COMMIT: 306b65d4acb3d9b1bb253974867287fb677b13be
+          NDK_VERSION: 26.3.11579264
+        run: |
+          set -eux
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          git clone https://github.com/hufrea/byedpi /tmp/byedpi-build
+          cd /tmp/byedpi-build
+          git checkout "$BYEDPI_COMMIT"
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          build_abi() {
+            abi="$1"
+            target="$2"
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            "$TOOLCHAIN/$target" -D_DEFAULT_SOURCE -I. -std=c99 -O2 -fPIE -pie \
+              packets.c main.c conev.c proxy.c desync.c mpool.c extend.c \
+              -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libciadpi.so"
+          }
+          build_abi arm64-v8a aarch64-linux-android26-clang
+          build_abi armeabi-v7a armv7a-linux-androideabi26-clang
+          build_abi x86_64 x86_64-linux-android26-clang
+          ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libciadpi.so
+
       - name: Download libv2ray AAR
         env:
           LIBV2RAY_TAG: v26.12.31

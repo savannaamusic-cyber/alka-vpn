@@ -1,11 +1,27 @@
-# ALKANG 3.5.0
+# ALKANG 3.6.0
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
-themes, and two real engines. Built with Kotlin + Jetpack Compose
+themes, and four real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 14), so v3.5.0 installs as
-an update over v3.4.1 and keeps profiles/settings.
+applicationId stays `com.alka.vpn` (versionCode 15), so v3.6.0 installs as
+an update over v3.5.0 and keeps profiles/settings.
+
+**3.6.0:** Cloudflare WARP and ByeDPI engines in Settings, next to
+V2Ray and Tor. WARP registers its own free account on the device
+(same public registration API the open-source wgcf tool uses; the
+WireGuard private key is generated on the device and stored only in
+the app's private storage, never shared) and connects through the
+Xray core's WireGuard outbound with a direct TUN. Connected is shown
+only after Cloudflare's trace endpoint confirms `warp=on` through the
+tunnel. Traffic is encrypted to Cloudflare and the exit IP changes,
+but Cloudflare sees connection destinations, the exit country cannot
+be chosen, and the unofficial registration method may stop working
+one day. ByeDPI (hufrea/byedpi, MIT) is compiled from pinned source
+in CI and runs as a local SOCKS5 proxy behind the existing tun2socks,
+with simple Persian presets (auto / split / disorder / fake). DPI
+does not change the IP and does not encrypt traffic; it only bypasses
+DPI filtering, so it is fast but cannot open IP-blocked services.
 
 **3.5.0:** Tor CDN/bridge modes in Settings (auto: direct, then Snowflake,
 then obfs4; or direct / Snowflake / obfs4 / manual bridge lines). Built-in
@@ -157,3 +173,5 @@ the separate app signing key that signs the APKs delivered to users.
 Three.js MIT · Xray-core MPL 2.0 · AndroidLibXrayLite (see upstream) ·
 Arti MIT/Apache 2.0 · hev-socks5-tunnel MIT · Jetpack Compose Apache 2.0 ·
 Vazirmatn OFL · Logo/mascot original artwork for ALKANG.
+
+Licenses: ByeDPI core by hufrea (MIT), compiled from source in CI.
