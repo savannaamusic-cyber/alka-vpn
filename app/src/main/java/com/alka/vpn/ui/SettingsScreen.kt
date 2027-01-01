@@ -20,7 +20,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
@@ -40,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +78,8 @@ fun AppSettingsScreen(
     val warpAccount by vm.warpAccount.collectAsState()
     val warpBusy by vm.warpBusy.collectAsState()
     val context = LocalContext.current
+    var open by remember { mutableStateOf<String?>(null) }
+    fun toggle(name: String) { open = if (open == name) null else name }
 
     Column(
         Modifier
@@ -81,37 +93,19 @@ fun AppSettingsScreen(
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground
         )
+        Spacer(Modifier.height(14.dp))
 
-        SectionTitle("ظاهر")
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth(),
-                Arrangement.SpaceBetween,
-                Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (settings.darkTheme) "حالت تاریک 🌙" else "حالت روشن ☀️",
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        "تم برنامه رو عوض می‌کنه.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                ThemeSwitch(
-                    darkTheme = settings.darkTheme,
-                    onToggle = { vm.setDarkTheme(it) },
-                    height = 44.dp
-                )
-            }
-        }
-
-        SectionTitle("روش اتصال")
-        GlassCard(Modifier.fillMaxWidth()) {
+        CategoryCard(
+            "اتصال", "الان: " + when {
+                settings.combinedMode -> "ترکیبی"
+                effective == EffectiveEngine.XRAY -> "کانفیگ"
+                effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
+                effective == EffectiveEngine.DPI -> "DPI"
+                autoTor -> "Tor (کانفیگ نداری)"
+                else -> "Tor"
+            }, Icons.Filled.Link,
+            open == "اتصال", { toggle("اتصال") }
+        ) {
             Column {
                 Text(
                     "روش فعلی: " + when {
@@ -164,10 +158,65 @@ fun AppSettingsScreen(
                     !settings.combinedMode && settings.engineMode == EngineMode.DPI
                 ) { vm.setEngineMode(EngineMode.DPI) }
             }
+
+        
+                SettingSwitchRow(
+                    "وصل‌شدن دوباره",
+                    "اگه قطع شد خودش دوباره وصل می‌شه",
+                    settings.autoReconnect
+                ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
         }
 
-        SectionTitle("Tor و پل‌هاش")
-        GlassCard(Modifier.fillMaxWidth()) {
+        CategoryCard(
+            "وارپ", if (warpAccount != null) "حساب داری" else "حساب نداری؛ خودش می‌سازه", Icons.Filled.Cloud,
+            open == "وارپ", { toggle("وارپ") }
+        ) {
+            Column {
+                Text(
+                    "آی‌پی عوض می‌شه، ولی کلادفلر می‌بینه کجا وصل می‌شی و کشور رو " +
+                        "نمی‌تونی انتخاب کنی. حسابش روی گوشی خودت ساخته می‌شه. " +
+                        "ثبتش غیررسمیه؛ ممکنه یه روز بسته بشه.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "MASQUE یا WireGuard رو از «روش اتصال» بالا انتخاب کن.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (warpAccount != null) "حساب وارپ داری ✅"
+                    else "حساب نداری؛ اولین بار که وصل بشی خودش می‌سازه.",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    Button(onClick = { vm.createWarpAccount() }, enabled = !warpBusy) {
+                        Text(
+                            if (warpBusy) "صبر کن…" else "حساب جدید بساز",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (warpAccount != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Button(onClick = { vm.deleteWarpAccount() }, enabled = !warpBusy) {
+                            Text("حساب رو پاک کن", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+
+        
+        }
+
+        CategoryCard(
+            "Tor و پل", settings.torConnectMode.labelFa, Icons.Filled.Public,
+            open == "Tor و پل", { toggle("Tor و پل") }
+        ) {
             Column {
                 Text(
                     "اگه Tor مستقیم وصل نشد، پل کمک می‌کنه. سرعت رو بیشتر نمی‌کنه.",
@@ -229,52 +278,14 @@ fun AppSettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+        
         }
 
-        SectionTitle("وارپ")
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column {
-                Text(
-                    "آی‌پی عوض می‌شه، ولی کلادفلر می‌بینه کجا وصل می‌شی و کشور رو " +
-                        "نمی‌تونی انتخاب کنی. حسابش روی گوشی خودت ساخته می‌شه. " +
-                        "ثبتش غیررسمیه؛ ممکنه یه روز بسته بشه.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "MASQUE یا WireGuard رو از «روش اتصال» بالا انتخاب کن.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (warpAccount != null) "حساب وارپ داری ✅"
-                    else "حساب نداری؛ اولین بار که وصل بشی خودش می‌سازه.",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(8.dp))
-                Row {
-                    Button(onClick = { vm.createWarpAccount() }, enabled = !warpBusy) {
-                        Text(
-                            if (warpBusy) "صبر کن…" else "حساب جدید بساز",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (warpAccount != null) {
-                        Spacer(Modifier.width(10.dp))
-                        Button(onClick = { vm.deleteWarpAccount() }, enabled = !warpBusy) {
-                            Text("حساب رو پاک کن", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-
-        SectionTitle("CDN")
-        GlassCard(Modifier.fillMaxWidth()) {
+        CategoryCard(
+            "CDN", if (settings.cdnManual) "دستی" else "خودکار", Icons.Filled.Language,
+            open == "CDN", { toggle("CDN") }
+        ) {
             Column {
                 Text(
                     "خودکار یعنی لیست خود برنامه. دستی یعنی آی‌پی و دامنه خودت رو بذاری؛ " +
@@ -359,10 +370,14 @@ fun AppSettingsScreen(
                     }
                 }
             }
+
+        
         }
 
-        SectionTitle("DPI")
-        GlassCard(Modifier.fillMaxWidth()) {
+        CategoryCard(
+            "DPI", settings.dpiPreset.labelFa, Icons.Filled.Speed,
+            open == "DPI", { toggle("DPI") }
+        ) {
             Column {
                 Text(
                     "DPI سرور نداره، روی گوشی خودت فیلتر رو گول می‌زنه. سریعه، ولی " +
@@ -379,16 +394,48 @@ fun AppSettingsScreen(
                     ) { vm.settingsRepo.update { it.copy(dpiPreset = preset) } }
                 }
             }
+
+        
         }
 
-        SectionTitle("اتصال")
-        GlassCard(Modifier.fillMaxWidth()) {
+        CategoryCard(
+            "کانفیگ‌ها", "پورت، مسیر و این چیزا", Icons.AutoMirrored.Filled.List,
+            open == "کانفیگ‌ها", { toggle("کانفیگ‌ها") }
+        ) {
+            ConfigOptionsSection(vm)
+        }
+
+        CategoryCard(
+            "برنامه", if (settings.darkTheme) "حالت تاریک" else "حالت روشن", Icons.Filled.Settings,
+            open == "برنامه", { toggle("برنامه") }
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                Arrangement.SpaceBetween,
+                Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (settings.darkTheme) "حالت تاریک 🌙" else "حالت روشن ☀️",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "تم برنامه رو عوض می‌کنه.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                ThemeSwitch(
+                    darkTheme = settings.darkTheme,
+                    onToggle = { vm.setDarkTheme(it) },
+                    height = 44.dp
+                )
+            }
+
+        
             Column {
-                SettingSwitchRow(
-                    "وصل‌شدن دوباره",
-                    "اگه قطع شد خودش دوباره وصل می‌شه",
-                    settings.autoReconnect
-                ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
                 SettingSwitchRow(
                     "بعد از بستن برنامه هم وصل بمونه",
                     "فقط با دکمه قطع یا نوتیف قطع می‌شه",
@@ -405,9 +452,20 @@ fun AppSettingsScreen(
                     settings.animations
                 ) { v -> vm.settingsRepo.update { it.copy(animations = v) } }
             }
-        }
 
-        SectionTitle("بیشتر")
+        
+            NavCard(
+                Icons.Filled.Notifications, "نوتیف اتصال",
+                "تو تنظیمات گوشی روشن و خاموشش کن"
+            ) {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
         NavCard(Icons.Filled.Dns, "DNS", settings.dnsSummary(), onOpenDns)
         NavCard(
             Icons.Filled.Settings, "پیشرفته",
@@ -446,9 +504,64 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره", "نسخه 3.8.1", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره", "نسخه 3.9.0", onOpenAbout)
+
+        
+        }
 
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CategoryCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    GlassCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+    ) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onToggle() }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "ببند" else "باز کن",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.rotate(if (expanded) 180f else 0f)
+                )
+            }
+            AnimatedVisibility(expanded) {
+                Column(Modifier.padding(top = 10.dp)) { content() }
+            }
+        }
     }
 }
 
@@ -459,11 +572,12 @@ private fun NavCard(
     subtitle: String,
     onClick: () -> Unit
 ) {
-    GlassCard(
+    Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
+            .padding(vertical = 10.dp, horizontal = 4.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -540,7 +654,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.8.1",
+            "نسخه 3.9.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

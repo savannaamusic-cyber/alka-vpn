@@ -154,11 +154,6 @@ fun AdvancedScreen(
     var tlsRunning by remember { mutableStateOf(false) }
     var mtuText by remember(settings.mtu) { mutableStateOf(settings.mtu.toString()) }
     var timeoutText by remember(settings.connectTimeoutSec) { mutableStateOf(settings.connectTimeoutSec.toString()) }
-    var socksPortText by remember { mutableStateOf(settings.socksPort.toString()) }
-    var httpPortText by remember { mutableStateOf(settings.httpPort.toString()) }
-    var directDomainsText by remember { mutableStateOf(settings.routingDirectDomains) }
-    var proxyDomainsText by remember { mutableStateOf(settings.routingProxyDomains) }
-    var blockDomainsText by remember { mutableStateOf(settings.routingBlockDomains) }
     val vpnPermissionGranted = remember { VpnService.prepare(context) == null }
 
     Column(
@@ -213,7 +208,85 @@ fun AdvancedScreen(
             settings.autoReconnect
         ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
 
-        SectionTitle("کانفیگ و مسیر")
+        SectionTitle("ابزارها")
+        NavRow("کدوم برنامه‌ها از VPN رد بشن", "خودت انتخاب کن", onOpenSplit)
+        NavRow("عیب‌یابی", "ببین شبکه‌ات چشه", onOpenDiagnostics)
+        NavRow("گزارش‌ها", "لاگ برنامه", onOpenLogs)
+
+        SectionTitle("مجوز VPN")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    if (vpnPermissionGranted) "مجوز رو دادی ✅" else "هنوز مجوز ندادی",
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "اندروید یه بار ازت اجازه می‌گیره، همین.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
+                )
+                if (!vpnPermissionGranted) {
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = onRequestVpnPermission,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+                        shape = RoundedCornerShape(50)
+                    ) { Text("مجوز بده", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+
+        SectionTitle("تست TLS")
+        Text(
+            "یه اتصال واقعی TLS می‌زنه و گواهی رو چک می‌کنه.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(10.dp))
+        AlkaTextField(
+            value = tlsHost,
+            onValueChange = { tlsHost = it.trim() },
+            label = "آدرس سایت",
+            isError = tlsHost.isNotEmpty() && !DnsValidation.isValidHostname(tlsHost)
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
+                if (tlsRunning || !DnsValidation.isValidHostname(tlsHost)) return@Button
+                tlsRunning = true; tlsResult = null
+                scope.launch {
+                    val result = NetworkMonitor.tlsHandshake(tlsHost)
+                    tlsResult = result.detail
+                    LogStore.log("tls", "Handshake to $tlsHost ${if (result.ok) "ok" else "failed"}")
+                    tlsRunning = false
+                }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            if (tlsRunning) {
+                CircularProgressIndicator(color = Color(0xFF04240F), strokeWidth = 3.dp, modifier = Modifier.padding(end = 10.dp))
+                Text("داره تست می‌کنه…", fontWeight = FontWeight.Bold)
+            } else Text("تست کن", fontWeight = FontWeight.Bold)
+        }
+        tlsResult?.let {
+            Spacer(Modifier.height(12.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(it, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun ConfigOptionsSection(vm: MainViewModel) {
+    val settings by vm.settings.collectAsState()
+    var socksPortText by remember { mutableStateOf(settings.socksPort.toString()) }
+    var httpPortText by remember { mutableStateOf(settings.httpPort.toString()) }
+    var directDomainsText by remember { mutableStateOf(settings.routingDirectDomains) }
+    var proxyDomainsText by remember { mutableStateOf(settings.routingProxyDomains) }
+    var blockDomainsText by remember { mutableStateOf(settings.routingBlockDomains) }
+    Column {
         Text(
             "از دفعه بعد که وصل بشی اثر می‌کنن.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -364,74 +437,6 @@ fun AdvancedScreen(
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) { Text("ذخیره", fontWeight = FontWeight.Bold) }
-
-        SectionTitle("ابزارها")
-        NavRow("کدوم برنامه‌ها از VPN رد بشن", "خودت انتخاب کن", onOpenSplit)
-        NavRow("عیب‌یابی", "ببین شبکه‌ات چشه", onOpenDiagnostics)
-        NavRow("گزارش‌ها", "لاگ برنامه", onOpenLogs)
-
-        SectionTitle("مجوز VPN")
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column {
-                Text(
-                    if (vpnPermissionGranted) "مجوز رو دادی ✅" else "هنوز مجوز ندادی",
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    "اندروید یه بار ازت اجازه می‌گیره، همین.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
-                )
-                if (!vpnPermissionGranted) {
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = onRequestVpnPermission,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-                        shape = RoundedCornerShape(50)
-                    ) { Text("مجوز بده", fontWeight = FontWeight.Bold) }
-                }
-            }
-        }
-
-        SectionTitle("تست TLS")
-        Text(
-            "یه اتصال واقعی TLS می‌زنه و گواهی رو چک می‌کنه.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(10.dp))
-        AlkaTextField(
-            value = tlsHost,
-            onValueChange = { tlsHost = it.trim() },
-            label = "آدرس سایت",
-            isError = tlsHost.isNotEmpty() && !DnsValidation.isValidHostname(tlsHost)
-        )
-        Spacer(Modifier.height(10.dp))
-        Button(
-            onClick = {
-                if (tlsRunning || !DnsValidation.isValidHostname(tlsHost)) return@Button
-                tlsRunning = true; tlsResult = null
-                scope.launch {
-                    val result = NetworkMonitor.tlsHandshake(tlsHost)
-                    tlsResult = result.detail
-                    LogStore.log("tls", "Handshake to $tlsHost ${if (result.ok) "ok" else "failed"}")
-                    tlsRunning = false
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-            shape = RoundedCornerShape(50),
-            modifier = Modifier.fillMaxWidth().height(52.dp)
-        ) {
-            if (tlsRunning) {
-                CircularProgressIndicator(color = Color(0xFF04240F), strokeWidth = 3.dp, modifier = Modifier.padding(end = 10.dp))
-                Text("داره تست می‌کنه…", fontWeight = FontWeight.Bold)
-            } else Text("تست کن", fontWeight = FontWeight.Bold)
-        }
-        tlsResult?.let {
-            Spacer(Modifier.height(12.dp))
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(it, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 

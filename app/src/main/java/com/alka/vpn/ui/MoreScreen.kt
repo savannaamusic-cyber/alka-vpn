@@ -21,30 +21,54 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Splitscreen
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.alka.vpn.engine.EngineState
+import com.alka.vpn.settings.EffectiveEngine
 
 @Composable
 fun MoreScreen(
+    vm: MainViewModel,
     onOpenSplit: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenDns: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenAbout: () -> Unit
 ) {
+    val state by vm.engineState.collectAsState()
+    val effective by vm.effectiveEngine.collectAsState()
+    val speedMbps by vm.speedMbps.collectAsState()
+    val speedTesting by vm.speedTesting.collectAsState()
+    val connected = state as? EngineState.Connected
+    val server = connected?.server
+    val locationText = when {
+        server?.countryCode != null -> {
+            val place = listOfNotNull(server.country, server.city)
+                .filter { it.isNotBlank() }.joinToString("، ")
+            "${server.flagEmoji} $place".trim() + (server.ip?.let { " · IP: $it" } ?: "")
+        }
+        effective == EffectiveEngine.DPI && connected != null ->
+            "آی‌پی خودت — DPI عوضش نمی‌کنه"
+        connected != null -> "داره پیدا می‌کنه…"
+        else -> "اول وصل شو، بعد معلوم می‌شه"
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -57,36 +81,26 @@ fun MoreScreen(
             fontWeight = FontWeight.Black,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "هرچی که لازم داری",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(18.dp))
+
+        SectionTitle("ابزارها")
         MoreCard(
-            Icons.Filled.Splitscreen,
-            "کدوم برنامه‌ها از VPN رد بشن",
-            "خودت انتخاب کن",
-            onOpenSplit
-        )
-        MoreCard(
-            Icons.Filled.Settings,
-            "تنظیمات",
-            "روش اتصال، وارپ، Tor، DPI و ظاهر",
-            onOpenSettings
+            Icons.Filled.Speed,
+            "تست سرعت",
+            when {
+                speedTesting -> "داره می‌سنجه…"
+                connected == null -> "اول وصل شو"
+                speedMbps != null -> "%.1f Mbps · دوباره بزن".format(speedMbps)
+                else -> "سرعت دانلود رو می‌سنجه"
+            },
+            onClick = { vm.runSpeedTest() },
+            busy = speedTesting
         )
         MoreCard(
-            Icons.Filled.Lock,
-            "پیشرفته",
-            "پورت، مسیر و Kill Switch",
-            onOpenPrivacy
-        )
-        MoreCard(
-            Icons.Filled.Dns,
-            "DNS",
-            "DNS رو عوض کن",
-            onOpenDns
+            Icons.Filled.Public,
+            "لوکیشن",
+            locationText,
+            onClick = {},
+            showArrow = false
         )
         MoreCard(
             Icons.Filled.BugReport,
@@ -99,6 +113,28 @@ fun MoreScreen(
             "گزارش‌ها",
             "لاگ برنامه",
             onOpenLogs
+        )
+
+        SectionTitle("ترافیک")
+        MoreCard(
+            Icons.Filled.Splitscreen,
+            "کدوم برنامه‌ها از VPN رد بشن",
+            "خودت انتخاب کن",
+            onOpenSplit
+        )
+        MoreCard(
+            Icons.Filled.Dns,
+            "DNS",
+            "DNS رو عوض کن",
+            onOpenDns
+        )
+
+        SectionTitle("برنامه")
+        MoreCard(
+            Icons.Filled.Lock,
+            "پیشرفته",
+            "تونل، مجوز و Kill Switch",
+            onOpenPrivacy
         )
         MoreCard(
             Icons.Filled.Info,
@@ -115,7 +151,9 @@ private fun MoreCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    busy: Boolean = false,
+    showArrow: Boolean = true
 ) {
     Row(
         Modifier
@@ -148,10 +186,14 @@ private fun MoreCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "باز کردن",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else if (showArrow) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "باز کردن",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

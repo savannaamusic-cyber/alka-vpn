@@ -208,8 +208,8 @@ private fun AlkaAppContent(vm: MainViewModel) {
                     onOpenAbout = { destination = Destination.ABOUT }
                 )
                 Destination.MORE -> MoreScreen(
+                    vm = vm,
                     onOpenSplit = { destination = Destination.SPLIT },
-                    onOpenSettings = { destination = Destination.SETTINGS },
                     onOpenPrivacy = { destination = Destination.ADVANCED },
                     onOpenDns = { destination = Destination.DNS },
                     onOpenDiagnostics = { destination = Destination.DIAGNOSTICS },
