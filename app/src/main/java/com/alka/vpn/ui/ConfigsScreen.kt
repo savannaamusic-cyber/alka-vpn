@@ -906,7 +906,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (subscriptions.isEmpty()) {
                         Text(
-                            "اشتراک نداری."
+                            "اشتراک نداری.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
