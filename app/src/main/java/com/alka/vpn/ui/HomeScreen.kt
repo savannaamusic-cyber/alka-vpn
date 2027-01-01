@@ -106,13 +106,22 @@ fun HomeScreen(
         else -> "بعد از وصل‌شدن معلوم می‌شه"
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        SpiderWebEffect(
+            modifier = Modifier.fillMaxSize(),
+            color = if (settings.darkTheme) {
+                Color.White.copy(alpha = 0.22f)
+            } else {
+                Color(0xFF0C1F14).copy(alpha = 0.12f)
+            }
+        )
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(R.drawable.alkang_logo),
@@ -205,6 +214,7 @@ fun HomeScreen(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }

@@ -541,7 +541,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره", "نسخه 4.4.0", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره", "نسخه 4.5.0", onOpenAbout)
 
         
         }
@@ -691,7 +691,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 4.4.0",
+            "نسخه 4.5.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
