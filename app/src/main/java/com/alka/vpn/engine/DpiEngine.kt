@@ -13,11 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
-import java.net.URL
 
 enum class DpiPreset(val labelFa: String, val descFa: String) {
     AUTO(
@@ -181,25 +178,16 @@ class DpiEngine(context: Context) : VpnEngine {
     }
 
     private suspend fun verifyTraffic(deadline: Long, gen: Int): Long {
-        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", SOCKS_PORT))
         var lastError: Exception? = null
         for (url in TEST_URLS) {
             checkAttempt(gen, deadline)
             val startedAt = System.currentTimeMillis()
             try {
-                val conn = URL(url).openConnection(proxy) as HttpURLConnection
-                conn.connectTimeout = 8_000
-                conn.readTimeout = 8_000
-                conn.setRequestProperty("User-Agent", "ALKANG")
-                try {
-                    val code = conn.responseCode
-                    if (code in 200..399) {
-                        return System.currentTimeMillis() - startedAt
-                    }
-                    lastError = IllegalStateException("HTTP $code")
-                } finally {
-                    conn.disconnect()
+                val code = SocksHttp.get(SOCKS_PORT, url, 8_000).status
+                if (code in 200..399) {
+                    return System.currentTimeMillis() - startedAt
                 }
+                lastError = IllegalStateException("HTTP $code")
             } catch (e: Exception) {
                 lastError = e
                 LogStore.log("dpi", "Test traffic via $url failed: ${e.message}")

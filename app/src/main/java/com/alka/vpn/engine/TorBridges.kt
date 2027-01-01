@@ -7,7 +7,7 @@ enum class TorConnectMode(val labelFa: String, val descFa: String) {
     ),
     DIRECT(
         "مستقیم",
-        "بدون پل؛ سریع‌تره"
+        "اول مستقیم، نشد پل"
     ),
     SNOWFLAKE(
         "Snowflake",
@@ -77,7 +77,11 @@ object TorBridges {
     )
 
     fun plan(mode: TorConnectMode, manualText: String): List<TorAttempt> = when (mode) {
-        TorConnectMode.DIRECT -> listOf(directAttempt(90_000))
+        TorConnectMode.DIRECT -> listOf(
+            directAttempt(35_000),
+            snowflakeAttempt(60_000),
+            obfs4Attempt(55_000)
+        )
         TorConnectMode.SNOWFLAKE -> listOf(snowflakeAttempt(90_000))
         TorConnectMode.OBFS4 -> listOf(obfs4Attempt(90_000))
         TorConnectMode.MANUAL -> {

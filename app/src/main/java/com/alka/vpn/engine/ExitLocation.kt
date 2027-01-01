@@ -3,10 +3,6 @@ package com.alka.vpn.engine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Proxy
-import java.net.URL
 
 data class ExitLocation(
     val ip: String,
@@ -28,29 +24,21 @@ data class ExitLocation(
         }
 
         suspend fun fetch(socksPort: Int): ExitLocation? = withContext(Dispatchers.IO) {
-            val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
             runCatching {
-                parseIpApi(get(proxy, "http://ip-api.com/json/?fields=status,country,countryCode,city,isp,query"))
+                parseIpApi(get(socksPort, "http://ip-api.com/json/?fields=status,country,countryCode,city,isp,query"))
             }.getOrNull()
-                ?: runCatching { parseIpapiCo(get(proxy, "https://ipapi.co/json/")) }.getOrNull()
+                ?: runCatching { parseIpapiCo(get(socksPort, "https://ipapi.co/json/")) }.getOrNull()
                 ?: runCatching {
-                    parseIpify(get(proxy, "https://api.ipify.org?format=json"))
+                    parseIpify(get(socksPort, "https://api.ipify.org?format=json"))
                 }.getOrNull()
         }
 
-        private fun get(proxy: Proxy, url: String): String {
-            val conn = URL(url).openConnection(proxy) as HttpURLConnection
-            conn.connectTimeout = TIMEOUT_MS
-            conn.readTimeout = TIMEOUT_MS
-            conn.setRequestProperty("User-Agent", "ALKANG")
-            try {
-                if (conn.responseCode !in 200..299) {
-                    throw IllegalStateException("HTTP ${conn.responseCode} from $url")
-                }
-                return conn.inputStream.bufferedReader().use { it.readText() }
-            } finally {
-                conn.disconnect()
+        private fun get(socksPort: Int, url: String): String {
+            val response = SocksHttp.get(socksPort, url, TIMEOUT_MS)
+            if (response.status !in 200..299) {
+                throw IllegalStateException("HTTP ${response.status} from $url")
             }
+            return response.body
         }
 
         fun parseIpApi(json: String): ExitLocation? {

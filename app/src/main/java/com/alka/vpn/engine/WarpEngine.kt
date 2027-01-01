@@ -18,11 +18,8 @@ import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
-import java.net.URL
 
 class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
 
@@ -482,19 +479,15 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     }
 
     private fun fetchTrace(socksPort: Int): Map<String, String>? {
-        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
         return runCatching {
-            val conn = URL("https://www.cloudflare.com/cdn-cgi/trace")
-                .openConnection(proxy) as HttpURLConnection
-            conn.connectTimeout = 8_000
-            conn.readTimeout = 8_000
-            conn.setRequestProperty("User-Agent", "ALKANG")
-            try {
-                if (conn.responseCode !in 200..299) return@runCatching null
-                val text = conn.inputStream.bufferedReader().use { it.readText() }
-                if (WarpApi.isWarpTrace(text)) WarpApi.parseTrace(text) else null
-            } finally {
-                conn.disconnect()
+            val response = SocksHttp.get(
+                socksPort, "https://www.cloudflare.com/cdn-cgi/trace", 8_000
+            )
+            if (response.status !in 200..299) return@runCatching null
+            if (WarpApi.isWarpTrace(response.body)) {
+                WarpApi.parseTrace(response.body)
+            } else {
+                null
             }
         }.getOrNull()
     }

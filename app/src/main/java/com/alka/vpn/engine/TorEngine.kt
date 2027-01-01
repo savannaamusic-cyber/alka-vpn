@@ -15,11 +15,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.torproject.arti.ArtiProxy
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
-import java.net.URL
 
 class TorEngine(context: Context) : VpnEngine {
 
@@ -274,14 +271,19 @@ class TorEngine(context: Context) : VpnEngine {
             )
         }
         LogStore.log("tor", "Starting Arti (${attempt.methodLabel})…")
+        val stateDir = File(appContext.filesDir, "arti/state").apply { mkdirs() }
+        val cacheDir = File(appContext.cacheDir, "arti/cache").apply { mkdirs() }
         val builder = ArtiProxy.Builder(appContext)
             .setSocksPort(SOCKS_PORT)
             .setDnsPort(DNS_PORT)
+            .setStateDir(stateDir)
+            .setCacheDir(cacheDir)
             .setWrapWebView(false)
             .setLogListener { line ->
                 val clean = line.trim()
                 if (clean.contains("bootstrap", ignoreCase = true) ||
-                    clean.contains("Bootstrapped")
+                    clean.contains("Bootstrapped") ||
+                    clean.contains("WARN") || clean.contains("ERROR")
                 ) {
                     LogStore.log("tor", clean.take(160))
                 }
@@ -298,6 +300,15 @@ class TorEngine(context: Context) : VpnEngine {
     private fun stopArtiAndTransports() {
         runCatching { arti?.stop() }
         arti = null
+        val limit = System.currentTimeMillis() + 3_000
+        while (System.currentTimeMillis() < limit) {
+            val open = runCatching {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 300) }
+                true
+            }.getOrDefault(false)
+            if (!open) break
+            Thread.sleep(200)
+        }
         val processes = ptProcesses
         ptProcesses = emptyList()
         for (process in processes) {
@@ -333,11 +344,12 @@ class TorEngine(context: Context) : VpnEngine {
         while (System.currentTimeMillis() < deadline) {
             if (gen != generation) throw ConnectCancelled()
             try {
-                return checkTorExit()
+                return checkTorExit(deadline)
             } catch (e: ConnectCancelled) {
                 throw e
             } catch (e: Exception) {
                 lastError = e.message
+                LogStore.log("tor", "Exit check not ready: ${e.message}")
                 delay(3000)
             }
         }
@@ -345,25 +357,21 @@ class TorEngine(context: Context) : VpnEngine {
         throw ConnectTimeout()
     }
 
-    private fun checkTorExit(): ExitInfo {
+    private fun checkTorExit(deadline: Long): ExitInfo {
         val started = System.currentTimeMillis()
-        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", SOCKS_PORT))
-        val conn = URL("https://check.torproject.org/api/ip")
-            .openConnection(proxy) as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 10_000
-        conn.setRequestProperty("User-Agent", "ALKANG")
-        try {
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            if (!json.optBoolean("IsTor", false)) {
-                throw IllegalStateException("exit check says traffic is not on Tor yet")
-            }
-            val ip = json.optString("IP").ifBlank { "unknown" }
-            return ExitInfo(ip, System.currentTimeMillis() - started)
-        } finally {
-            conn.disconnect()
+        val remaining = (deadline - started).coerceIn(1_000, 15_000).toInt()
+        val response = SocksHttp.get(
+            SOCKS_PORT, "https://check.torproject.org/api/ip", remaining
+        )
+        if (response.status !in 200..299) {
+            throw IllegalStateException("exit check HTTP ${response.status}")
         }
+        val json = JSONObject(response.body)
+        if (!json.optBoolean("IsTor", false)) {
+            throw IllegalStateException("exit check says traffic is not on Tor yet")
+        }
+        val ip = json.optString("IP").ifBlank { "unknown" }
+        return ExitInfo(ip, System.currentTimeMillis() - started)
     }
 
     private suspend fun startTun(settings: AppSettings) {

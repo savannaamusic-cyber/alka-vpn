@@ -890,7 +890,10 @@ class AlkaUnitTest {
 
     @Test
     fun torPlan_singleModes() {
-        assertEquals(1, TorBridges.plan(TorConnectMode.DIRECT, "").size)
+        assertEquals(
+            listOf("مستقیم", "Snowflake", "obfs4"),
+            TorBridges.plan(TorConnectMode.DIRECT, "").map { it.methodLabel }
+        )
         val snow = TorBridges.plan(TorConnectMode.SNOWFLAKE, "").single()
         assertTrue(snow.bridgeLines.all { it.startsWith("snowflake ") })
         val obfs = TorBridges.plan(TorConnectMode.OBFS4, "").single()
