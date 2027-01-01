@@ -79,8 +79,6 @@ private fun AlkaAppContent(vm: MainViewModel) {
         }
     }
 
-    // POST_NOTIFICATIONS (Android 13+): asked once, right before connecting,
-    // so the connected notification can show. Denial never blocks the tunnel.
     var notificationAsked by remember { mutableStateOf(false) }
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -99,8 +97,6 @@ private fun AlkaAppContent(vm: MainViewModel) {
         }
     }
 
-    // Another app's VPN is active: never kill/replace it silently.
-    // Ask first; Android itself replaces the old VPN only if user agrees.
     var otherVpnDialog by remember { mutableStateOf(false) }
 
     fun proceedConnect() {
@@ -115,7 +111,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
         if (vm.engineState.value is EngineState.Connected ||
             vm.engineState.value is EngineState.Connecting
         ) {
-            // Disconnect, or cancel the in-progress attempt.
+
             vm.onConnectTap()
             return
         }
@@ -178,7 +174,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // No page animation by request; screens swap instantly.
+
             when (destination) {
                 Destination.HOME -> HomeScreen(
                     vm = vm,

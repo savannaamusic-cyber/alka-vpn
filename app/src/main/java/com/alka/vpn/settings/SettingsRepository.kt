@@ -1,6 +1,7 @@
 package com.alka.vpn.settings
 
 import android.content.Context
+import com.alka.vpn.engine.TorConnectMode
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,15 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class DnsMode { AUTO, CUSTOM, DOH, DOT }
 enum class SplitMode { OFF, INCLUDE, EXCLUDE }
 
-/**
- * Which tunnel the user asked for.
- * AUTO: V2Ray when a config is selected, otherwise Tor (free) automatically.
- * TOR: always Tor. XRAY: V2Ray, but still falls back to Tor when no config
- * exists/is selected, so the connect button always has a real engine.
- */
 enum class EngineMode { AUTO, TOR, XRAY }
 
-/** The engine that will actually run. */
 enum class EffectiveEngine { TOR, XRAY }
 
 object EngineResolver {
@@ -27,7 +21,6 @@ object EngineResolver {
             if (hasSelectedProfile) EffectiveEngine.XRAY else EffectiveEngine.TOR
     }
 
-    /** True when Tor is running only because no V2Ray config is available. */
     fun isAutoTor(mode: EngineMode, hasSelectedProfile: Boolean): Boolean =
         mode != EngineMode.TOR && !hasSelectedProfile
 }
@@ -43,35 +36,37 @@ data class AppSettings(
     val dotHost: String = "one.one.one.one",
     val mtu: Int = 1400,
     val autoReconnect: Boolean = true,
-    /** Keep the tunnel up when the app is closed/swiped from recents. */
+
     val keepVpnAfterClose: Boolean = true,
     val connectTimeoutSec: Int = 30,
     val splitMode: SplitMode = SplitMode.OFF,
     val splitPackages: Set<String> = emptySet(),
     val haptics: Boolean = true,
     val animations: Boolean = true,
-    /** Xray multiplex (vless/vmess without flow); off by default (Vision/REALITY). */
+
     val muxEnabled: Boolean = false,
-    /** Inbound sniffing (http/tls/quic dest override) for domain routing. */
+
     val sniffingEnabled: Boolean = true,
-    /** Local SOCKS inbound port of the Xray core. */
+
     val socksPort: Int = 10808,
-    /** Local HTTP inbound port of the Xray core. */
+
     val httpPort: Int = 10809,
-    /** Private/LAN CIDRs go direct instead of through the proxy. */
+
     val bypassLan: Boolean = true,
-    /** DNS queryStrategy UseIP (true) vs UseIPv4 (false). */
+
     val ipv6Enabled: Boolean = false,
-    /** Force tlsSettings.allowInsecure=true for every TLS outbound. */
+
     val allowInsecureOverride: Boolean = false,
-    /** Periodically refresh subscriptions (UI/scheduler side). */
+
     val autoUpdateSubs: Boolean = false,
-    /** Custom routing domains, one per line or comma-separated. */
+
     val routingDirectDomains: String = "",
     val routingProxyDomains: String = "",
-    val routingBlockDomains: String = ""
+    val routingBlockDomains: String = "",
+    val torConnectMode: TorConnectMode = TorConnectMode.AUTO_CDN,
+    val torManualBridges: String = ""
 ) {
-    /** DNS servers applied inside the tunnel once connected. */
+
     fun tunnelDnsServers(): List<String> = when (dnsMode) {
         DnsMode.AUTO -> when (dnsProvider) {
             "Google" -> listOf("8.8.8.8", "8.8.4.4")
@@ -91,7 +86,6 @@ data class AppSettings(
     }
 }
 
-/** SharedPreferences-backed settings with a StateFlow. No secrets are stored. */
 class SettingsRepository(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("alka_settings", Context.MODE_PRIVATE)
@@ -100,7 +94,7 @@ class SettingsRepository(context: Context) {
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     private fun load(): AppSettings {
-        // Migrate the old "engine" key (TOR/XRAY/anything else) to EngineMode.
+
         val mode = runCatching {
             EngineMode.valueOf(prefs.getString("engineMode", null) ?: "")
         }.getOrElse {
@@ -140,7 +134,11 @@ class SettingsRepository(context: Context) {
             autoUpdateSubs = prefs.getBoolean("autoUpdateSubs", false),
             routingDirectDomains = prefs.getString("routingDirectDomains", "") ?: "",
             routingProxyDomains = prefs.getString("routingProxyDomains", "") ?: "",
-            routingBlockDomains = prefs.getString("routingBlockDomains", "") ?: ""
+            routingBlockDomains = prefs.getString("routingBlockDomains", "") ?: "",
+            torConnectMode = runCatching {
+                TorConnectMode.valueOf(prefs.getString("torConnectMode", "AUTO_CDN")!!)
+            }.getOrDefault(TorConnectMode.AUTO_CDN),
+            torManualBridges = prefs.getString("torManualBridges", "") ?: ""
         )
     }
 
@@ -176,6 +174,8 @@ class SettingsRepository(context: Context) {
             .putString("routingDirectDomains", next.routingDirectDomains)
             .putString("routingProxyDomains", next.routingProxyDomains)
             .putString("routingBlockDomains", next.routingBlockDomains)
+            .putString("torConnectMode", next.torConnectMode.name)
+            .putString("torManualBridges", next.torManualBridges)
             .apply()
     }
 

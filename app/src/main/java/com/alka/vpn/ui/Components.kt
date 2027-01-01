@@ -20,7 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.engine.EngineState
 
-/** ALKANG card: theme surface, thin outline. Works in light and dark. */
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(

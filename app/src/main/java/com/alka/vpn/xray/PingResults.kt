@@ -3,12 +3,6 @@ package com.alka.vpn.xray
 import org.json.JSONObject
 import java.security.MessageDigest
 
-/**
- * Persisted ping results for one profile: real delay + TCPing (ms, -1 =
- * failed, null = never tested), when each was measured, and the config
- * fingerprint they belong to. A result is only valid while the profile's
- * connection-relevant fields still match [fingerprint].
- */
 data class PingEntry(
     val fingerprint: String,
     val realMs: Long? = null,
@@ -37,13 +31,8 @@ data class PingEntry(
     }
 }
 
-/**
- * Pure encode/decode + invalidation rules for persisted ping results,
- * keyed by stable profile id. Unit-testable without Android.
- */
 object PingResults {
 
-    /** Hash of everything that affects the connection (name/group ignored). */
     fun fingerprint(p: Profile): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(ProfileTools.dedupeKey(p).toByteArray(Charsets.UTF_8))
@@ -70,10 +59,6 @@ object PingResults {
         }.getOrDefault(emptyMap())
     }
 
-    /**
-     * Keep only results whose profile still exists and whose config is
-     * unchanged since the test (edited/replaced configs lose stale pings).
-     */
     fun prune(
         results: Map<String, PingEntry>,
         profiles: List<Profile>
@@ -85,12 +70,6 @@ object PingResults {
         }
     }
 
-    /**
-     * Subscription refresh replaces profiles with fresh ids. Carry a ping
-     * over to the new profile only when the config itself is identical
-     * (same fingerprint, consumed once per old entry); changed or removed
-     * configs drop their old results.
-     */
     fun carryOver(
         results: Map<String, PingEntry>,
         oldProfiles: List<Profile>,
@@ -108,11 +87,6 @@ object PingResults {
         return carried
     }
 
-    /**
-     * Profiles whose last stored real-delay test failed (realMs < 0).
-     * Untested profiles (no entry / no real result) and stale entries
-     * (config edited since the test) are never included.
-     */
     fun invalidProfiles(
         profiles: List<Profile>,
         results: Map<String, PingEntry>

@@ -1,11 +1,18 @@
-# ALKANG 3.2
+# ALKANG 3.5.0
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
 themes, and two real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 7), so v3.2 installs as an
-update over v3.1 and keeps profiles/settings.
+applicationId stays `com.alka.vpn` (versionCode 14), so v3.5.0 installs as
+an update over v3.4.1 and keeps profiles/settings.
+
+**3.5.0:** Tor CDN/bridge modes in Settings (auto: direct, then Snowflake,
+then obfs4; or direct / Snowflake / obfs4 / manual bridge lines). Built-in
+Snowflake and obfs4 bridges come from the Tor Project
+(bridges.torproject.org/moat/circumvention/builtin); pluggable transports
+run via IPtProxy (lyrebird + snowflake). Bridges help when direct Tor is
+blocked; they do not make Tor faster.
 
 **3.2:** full v2rayNG tools menu in the configs section (restart
 service, delete group / duplicates / invalid-after-test, export group to

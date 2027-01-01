@@ -51,19 +51,6 @@ import androidx.compose.ui.unit.dp
 import com.alka.vpn.engine.EngineState
 import kotlin.math.sin
 
-/**
- * ALKANG connect switch: a fully native (Compose/Canvas) red rocker
- * switch, modelled on the realistic Uiverse rocker the user picked —
- * black frame, 3D-tilting red button (rotationX +/-25deg), layered
- * gradients, plastic grain, ribs, internal lamp with flicker, I/O
- * marks, shine and shadow. No WebView: it is part of the app itself.
- *
- * The visual state comes from the REAL engine state, never from the
- * tap itself: Connected = switch on and glowing; Connecting = switch
- * pressed with a blinking lamp (tap cancels); Disconnected/Error =
- * switch off (error flashes red briefly, then back to off).
- * Tapping always calls the same onConnectTap as before.
- */
 @Composable
 fun RockerConnectButton(
     state: EngineState,
@@ -86,7 +73,6 @@ fun RockerConnectButton(
         label = "rockerLift"
     )
 
-    // Lamp behaviour per real state.
     val infinite = rememberInfiniteTransition(label = "lamp")
     val flicker by infinite.animateFloat(
         initialValue = 0.82f,
@@ -114,7 +100,6 @@ fun RockerConnectButton(
         else -> 1f
     }
 
-    // Error: brief red flash, then back to off.
     var errorFlash by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(state) {
         if (state is EngineState.Error) {
@@ -146,7 +131,7 @@ fun RockerConnectButton(
         verticalArrangement = Arrangement.Center
     ) {
         Box(contentAlignment = Alignment.Center) {
-            // Red halo behind the frame while the lamp is lit.
+
             if (lampAlpha > 0.01f || errorFlash > 0.01f) {
                 Box(
                     Modifier
@@ -164,7 +149,6 @@ fun RockerConnectButton(
                 )
             }
 
-            // Black frame (CSS: 150x195 button + 20px padding).
             Box(
                 modifier = Modifier
                     .size(width = 180.dp, height = 222.dp)
@@ -196,7 +180,7 @@ fun RockerConnectButton(
                     }
                     .padding(19.dp)
             ) {
-                // The red rocker button itself, tilting in 3D.
+
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -218,7 +202,6 @@ fun RockerConnectButton(
                         val w = size.width
                         val h = size.height
 
-                        // Base red, vertical gradient.
                         drawRect(
                             Brush.verticalGradient(
                                 0f to Color(0xFFB40000),
@@ -227,7 +210,7 @@ fun RockerConnectButton(
                                 1f to Color(0xFF960000)
                             )
                         )
-                        // Side shading / centre sheen, horizontal gradient.
+
                         drawRect(
                             Brush.horizontalGradient(
                                 0f to Color.Black.copy(alpha = 0.55f),
@@ -239,7 +222,6 @@ fun RockerConnectButton(
                             )
                         )
 
-                        // Top and bottom faces of the rocker (::before/::after).
                         drawRect(
                             Brush.verticalGradient(
                                 colors = listOf(
@@ -263,7 +245,6 @@ fun RockerConnectButton(
                             size = Size(w, h * 0.14f)
                         )
 
-                        // Internal lamp glow.
                         if (lampAlpha > 0.01f) {
                             drawRect(
                                 Brush.radialGradient(
@@ -277,7 +258,7 @@ fun RockerConnectButton(
                                     radius = w * 0.95f
                                 )
                             )
-                            // Filament hotspot.
+
                             drawOval(
                                 Brush.radialGradient(
                                     colors = listOf(
@@ -293,7 +274,6 @@ fun RockerConnectButton(
                             )
                         }
 
-                        // Error flash.
                         if (errorFlash > 0.01f) {
                             drawRect(
                                 Brush.radialGradient(
@@ -307,7 +287,6 @@ fun RockerConnectButton(
                             )
                         }
 
-                        // Dotted texture.
                         val dotStep = 10.dp.toPx()
                         var dy = dotStep / 2f
                         while (dy < h) {
@@ -323,7 +302,6 @@ fun RockerConnectButton(
                             dy += dotStep
                         }
 
-                        // Plastic grain (deterministic speckle).
                         val grainStep = 5.dp.toPx()
                         var gy = grainStep / 2f
                         var row = 0
@@ -352,7 +330,6 @@ fun RockerConnectButton(
                             row++
                         }
 
-                        // Horizontal ribs.
                         val ribStep = 10.dp.toPx()
                         var ry = ribStep
                         while (ry < h) {
@@ -371,9 +348,8 @@ fun RockerConnectButton(
                             ry += ribStep
                         }
 
-                        // I / O marks (with a soft drop shadow).
                         val markShadow = Color.Black.copy(alpha = 0.55f)
-                        // I
+
                         drawLine(
                             color = markShadow,
                             start = Offset(w * 0.5f + 1.5f, h * 0.105f + 1.5f),
@@ -388,7 +364,7 @@ fun RockerConnectButton(
                             strokeWidth = w * 0.05f,
                             cap = StrokeCap.Butt
                         )
-                        // O
+
                         drawOval(
                             color = markShadow,
                             topLeft = Offset(w * 0.5f - w * 0.165f + 1.5f, h * 0.81f - h * 0.125f + 1.5f),
@@ -402,7 +378,6 @@ fun RockerConnectButton(
                             style = Stroke(width = w * 0.045f)
                         )
 
-                        // Shine sweep (brighter while on).
                         val shineAlpha = 0.4f + 0.6f * lampBase
                         drawRect(
                             Brush.linearGradient(
@@ -427,7 +402,6 @@ fun RockerConnectButton(
                             )
                         )
 
-                        // Bottom shadow while off, fading out when on.
                         val shadowAlpha = 1f - lampBase
                         if (shadowAlpha > 0.01f) {
                             drawRect(
@@ -438,7 +412,6 @@ fun RockerConnectButton(
                             )
                         }
 
-                        // Inner edge highlight.
                         drawRect(
                             color = Color.White.copy(alpha = 0.28f),
                             style = Stroke(width = 1.5f)

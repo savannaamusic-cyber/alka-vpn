@@ -4,6 +4,8 @@ import com.alka.vpn.dns.DnsValidation
 import com.alka.vpn.engine.ExitLocation
 import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.TcpPing
+import com.alka.vpn.engine.TorBridges
+import com.alka.vpn.engine.TorConnectMode
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.DnsMode
 import com.alka.vpn.settings.EffectiveEngine
@@ -66,7 +68,7 @@ class AlkaUnitTest {
 
     @Test
     fun engineResolver_noConfig_autoSwitchesToTor() {
-        // No V2Ray config -> Tor automatically, in AUTO and XRAY modes.
+
         assertEquals(EffectiveEngine.TOR, EngineResolver.resolve(EngineMode.AUTO, false))
         assertEquals(EffectiveEngine.TOR, EngineResolver.resolve(EngineMode.XRAY, false))
         assertTrue(EngineResolver.isAutoTor(EngineMode.AUTO, false))
@@ -168,8 +170,7 @@ class AlkaUnitTest {
 
     @Test
     fun xrayConfig_privateCidrsNoGeoFiles() {
-        // Regression: geoip:private crashed the core ("failed to open
-        // geoip.dat") because no geo files are bundled.
+
         val p = LinkParser.parse(
             "ss://YWVzLTI1Ni1nY206bXktcGFzc3dvcmQ@ss.example.com:8388#SS"
         )!!
@@ -181,7 +182,7 @@ class AlkaUnitTest {
         assertTrue(config.contains("172.16.0.0/12"))
         assertTrue(config.contains("::1/128"))
         assertTrue(config.contains("fe80::/10"))
-        // DNS (port 53, tcp+udp via proxy) must precede the private bypass.
+
         assertTrue(config.indexOf("\"port\":\"53\"") in 0 until config.indexOf("192.168.0.0/16"))
         assertTrue(config.contains("tcp,udp"))
     }
@@ -195,14 +196,13 @@ class AlkaUnitTest {
         assertTrue(config.contains("\"protocol\":\"tun\""))
         assertTrue(config.contains("\"protocol\":\"http\""))
         assertTrue(config.contains("\"MTU\":1400"))
-        // Explicit catch-all to proxy after the private bypass.
+
         assertTrue(config.lastIndexOf("\"outboundTag\":\"proxy\"") > config.indexOf("192.168.0.0/16"))
     }
 
     @Test
     fun xrayConfigForPing_isStripped() {
-        // v2rayNG speedtest style: no inbounds/routing/dns, so ping never
-        // collides with the running core or depends on TUN state.
+
         val p = LinkParser.parse(
             "trojan://secret@tr.example.com:443?sni=tr.example.com#TR"
         )!!
@@ -216,9 +216,7 @@ class AlkaUnitTest {
 
     @Test
     fun xrayConfig_flatOutboundSettings_allProtocols() {
-        // Xray-core >= v26.12.22 removed settings.vnext / settings.servers;
-        // the core refuses to start with them (seen on device with a
-        // Shadowsocks server). All four protocols must be flat.
+
         val links = listOf(
             "vless://11111111-2222-3333-4444-555555555555@de.example.com:443" +
                 "?security=reality&pbk=KEY&sid=ab&sni=www.microsoft.com&flow=xtls-rprx-vision#VL",
@@ -235,8 +233,7 @@ class AlkaUnitTest {
             )) {
                 assertFalse(config, config.contains("\"vnext\""))
                 assertFalse(config, config.contains("\"mux\""))
-                // Flat: address/port/level directly inside outbound settings,
-                // no nested servers/users arrays. (dns.servers is unrelated.)
+
                 val outbound = org.json.JSONObject(config)
                     .getJSONArray("outbounds").getJSONObject(0)
                 val settings = outbound.getJSONObject("settings")
@@ -247,7 +244,7 @@ class AlkaUnitTest {
                 assertEquals(8, settings.getInt("level"))
             }
         }
-        // Protocol-specific flat fields.
+
         val vless = XrayConfig.build(LinkParser.parse(links[0])!!, listOf("1.1.1.1"))
         assertTrue(vless.contains("\"id\":\"11111111-2222-3333-4444-555555555555\""))
         assertTrue(vless.contains("\"encryption\":\"none\""))
@@ -318,8 +315,6 @@ class AlkaUnitTest {
         assertEquals("", ExitLocation.flagEmoji("XYZ"))
     }
 
-    // --- 3.2 v2rayNG tools ----------------------------------------------------
-
     private fun profile(
         id: String, name: String, address: String = "de.example.com",
         port: Int = 443, sub: String = "", credential: String = "uuid-1"
@@ -336,17 +331,17 @@ class AlkaUnitTest {
             profile("c", "Other", address = "nl.example.com"),
             profile("d", "One again")
         )
-        // No selection: keep first, remove the other two copies.
+
         assertEquals(
             setOf("b", "d"),
             ProfileTools.duplicateIds(list, ProfileTools.ALL_GROUPS, null).toSet()
         )
-        // Selected duplicate is kept instead of the first.
+
         assertEquals(
             setOf("a", "b"),
             ProfileTools.duplicateIds(list, ProfileTools.ALL_GROUPS, "d").toSet()
         )
-        // Different credential = not a duplicate.
+
         val diff = listOf(profile("a", "One"), profile("b", "Two", credential = "uuid-2"))
         assertTrue(ProfileTools.duplicateIds(diff, ProfileTools.ALL_GROUPS, null).isEmpty())
     }
@@ -366,7 +361,7 @@ class AlkaUnitTest {
         assertEquals(1, counts[ProfileTools.MANUAL_GROUP])
         assertEquals(2, counts["s1"])
         assertEquals(1, counts["s2"])
-        // Duplicates only inside the chosen group.
+
         val dupes = listOf(profile("a", "M"), profile("b", "S", sub = "s1"))
         assertTrue(ProfileTools.duplicateIds(dupes, "s1", null).isEmpty())
         assertEquals(1, ProfileTools.duplicateIds(dupes, ProfileTools.ALL_GROUPS, null).size)
@@ -378,7 +373,7 @@ class AlkaUnitTest {
             profile("a", "A"), profile("b", "B"),
             profile("c", "C"), profile("d", "D")
         )
-        val results = mapOf("a" to 300L, "b" to -1L, "c" to 50L) // d untested
+        val results = mapOf("a" to 300L, "b" to -1L, "c" to 50L)
         assertEquals(
             listOf("c", "a", "b", "d"),
             ProfileTools.sortByPing(list, results).map { it.id }
@@ -416,7 +411,7 @@ class AlkaUnitTest {
         } finally {
             server.close()
         }
-        // Closed port fails.
+
         assertEquals(-1L, TcpPing.measureBlocking("127.0.0.1", server.localPort, 1_000))
     }
 
@@ -424,8 +419,6 @@ class AlkaUnitTest {
     fun settingsDefault_keepVpnAfterClose() {
         assertTrue(AppSettings().keepVpnAfterClose)
     }
-
-    // --- 3.2.1 persisted ping results ----------------------------------------
 
     @Test
     fun pingResults_encodeDecodeRoundTrip() {
@@ -438,7 +431,7 @@ class AlkaUnitTest {
         assertEquals(1_000L, restored["a"]?.realAt)
         assertEquals(45L, restored["a"]?.tcpMs)
         assertEquals(2_000L, restored["a"]?.tcpAt)
-        // Failed results (-1) persist too; garbage decodes to empty.
+
         val failed = PingResults.withReal(emptyMap(), a, -1L, 3_000L)
         assertEquals(-1L, PingResults.decode(PingResults.encode(failed))["a"]?.realMs)
         assertTrue(PingResults.decode("not json").isEmpty())
@@ -455,10 +448,9 @@ class AlkaUnitTest {
         results = PingResults.withReal(results, ok, 120L, 1L)
         results = PingResults.withTcp(results, tcpOnly, -1L, 1L)
         val all = listOf(failed, ok, untested, tcpOnly)
-        // Only the stored real-delay failure counts; untested and
-        // TCP-only failures are never treated as invalid.
+
         assertEquals(listOf("f"), PingResults.invalidProfiles(all, results).map { it.id })
-        // Edited since the test: stale failure no longer counts.
+
         assertTrue(
             PingResults.invalidProfiles(listOf(failed.copy(port = 8443)), results).isEmpty()
         )
@@ -471,14 +463,14 @@ class AlkaUnitTest {
         val b = profile("b", "Two", address = "nl.example.com")
         var results = PingResults.withReal(emptyMap(), a, 100L, 1L)
         results = PingResults.withReal(results, b, 200L, 1L)
-        // Deleted profile: ping goes with it.
+
         assertEquals(setOf("a"), PingResults.prune(results, listOf(a)).keys)
-        // Rename only: ping stays valid.
+
         assertEquals(
             setOf("a", "b"),
             PingResults.prune(results, listOf(a.copy(name = "Renamed"), b)).keys
         )
-        // Edited connection field: stale ping is dropped.
+
         assertEquals(
             setOf("b"),
             PingResults.prune(results, listOf(a.copy(port = 8443), b)).keys
@@ -491,7 +483,7 @@ class AlkaUnitTest {
         val oldB = profile("old-b", "Two", address = "nl.example.com", sub = "sub1")
         var results = PingResults.withReal(emptyMap(), oldA, 100L, 1L)
         results = PingResults.withTcp(results, oldB, 50L, 1L)
-        // Refresh: A identical under a fresh id, B changed port, C is new.
+
         val newA = profile("new-a", "One (updated name)", sub = "sub1")
         val newB = profile("new-b", "Two", address = "nl.example.com", port = 8443, sub = "sub1")
         val newC = profile("new-c", "Three", address = "tr.example.com", sub = "sub1")
@@ -504,24 +496,22 @@ class AlkaUnitTest {
 
     @Test
     fun reconnectPolicy_manualDisconnectAlwaysWins() {
-        // After a manual disconnect the watchdog must never reconnect.
+
         assertFalse(ReconnectPolicy.shouldReconnect(
             wantConnected = false, autoReconnect = true, attempt = 0, maxAttempts = 3))
         assertFalse(ReconnectPolicy.shouldReconnect(
             wantConnected = false, autoReconnect = true, attempt = 2, maxAttempts = 3))
-        // Normal bounded auto-reconnect still works while user wants it.
+
         assertTrue(ReconnectPolicy.shouldReconnect(
             wantConnected = true, autoReconnect = true, attempt = 0, maxAttempts = 3))
         assertTrue(ReconnectPolicy.shouldReconnect(
             wantConnected = true, autoReconnect = true, attempt = 2, maxAttempts = 3))
-        // Attempt cap and the auto-reconnect setting are respected.
+
         assertFalse(ReconnectPolicy.shouldReconnect(
             wantConnected = true, autoReconnect = true, attempt = 3, maxAttempts = 3))
         assertFalse(ReconnectPolicy.shouldReconnect(
             wantConnected = true, autoReconnect = false, attempt = 0, maxAttempts = 3))
     }
-
-    // --- SOCKS/HTTP profiles + XrayOptions ------------------------------------
 
     @Test
     fun settingsDefaults_newCoreOptions() {
@@ -537,7 +527,7 @@ class AlkaUnitTest {
         assertEquals("", s.routingDirectDomains)
         assertEquals("", s.routingProxyDomains)
         assertEquals("", s.routingBlockDomains)
-        // XrayOptions defaults mirror the settings defaults.
+
         val o = XrayOptions()
         assertEquals(s.muxEnabled, o.muxEnabled)
         assertEquals(s.sniffingEnabled, o.sniffingEnabled)
@@ -566,7 +556,6 @@ class AlkaUnitTest {
         assertEquals("alice", auth.username)
         assertEquals("s3cret", auth.credential)
 
-        // Password may itself contain ':'; username-only keeps empty pass.
         val colonPass = LinkParser.parse("socks://alice:p:a:ss@proxy.example.com:1080#S")!!
         assertEquals("alice", colonPass.username)
         assertEquals("p:a:ss", colonPass.credential)
@@ -577,11 +566,11 @@ class AlkaUnitTest {
 
     @Test
     fun parser_socksHttpBase64UserInfo() {
-        // base64("alice:s3cret"), padded and url-safe-unpadded forms.
+
         val socks = LinkParser.parse("socks://YWxpY2U6czNjcmV0@proxy.example.com:1080#S")!!
         assertEquals("alice", socks.username)
         assertEquals("s3cret", socks.credential)
-        // base64url("bob:hunter2") without padding.
+
         val http = LinkParser.parse("http://Ym9iOmh1bnRlcjI@proxy.example.com:8080#H")!!
         assertEquals(Protocol.HTTP, http.protocol)
         assertEquals("bob", http.username)
@@ -613,7 +602,7 @@ class AlkaUnitTest {
             assertEquals(original.security, reparsed.security)
             assertEquals(original.name, reparsed.name)
         }
-        // No-auth and username-only share links round-trip too.
+
         val noAuth = LinkParser.parse("socks://proxy.example.com:1080#S")!!
         assertEquals("", LinkParser.parse(noAuth.toShareLink())!!.username)
         val userOnly = LinkParser.parse("socks://alice@proxy.example.com:1080#S")!!
@@ -637,7 +626,7 @@ class AlkaUnitTest {
         assertEquals(Protocol.SOCKS, restored.protocol)
         assertEquals("alice", restored.username)
         assertEquals("s3cret", restored.credential)
-        // Profiles saved before the username field existed still load.
+
         val legacy = p.toJson().apply { remove("username") }
         assertEquals("", Profile.fromJson(legacy)!!.username)
     }
@@ -669,13 +658,13 @@ class AlkaUnitTest {
             assertEquals("none", stream.getString("security"))
             assertFalse(stream.has("tlsSettings"))
         }
-        // No username -> no user/pass keys at all.
+
         val noAuth = LinkParser.parse("http://proxy.example.com:8080#H")!!
         val httpOut = proxyOutbound(XrayConfig.build(noAuth, listOf("1.1.1.1")))
         assertEquals("http", httpOut.getString("protocol"))
         assertFalse(httpOut.getJSONObject("settings").has("user"))
         assertFalse(httpOut.getJSONObject("settings").has("pass"))
-        // TLS only when the profile says so.
+
         val tls = LinkParser.parse(
             "http://carol:pw@proxy.example.com:8443?security=tls&sni=proxy.example.com#HT"
         )!!
@@ -703,7 +692,7 @@ class AlkaUnitTest {
         assertEquals("socks", inbounds.getJSONObject(0).getString("protocol"))
         assertEquals(20809, inbounds.getJSONObject(1).getInt("port"))
         assertEquals("http", inbounds.getJSONObject(1).getString("protocol"))
-        // Sniffing on by default in every inbound (socks/http/tun).
+
         for (i in 0 until inbounds.length()) {
             assertTrue(inbounds.getJSONObject(i).getJSONObject("sniffing")
                 .getBoolean("enabled"))
@@ -724,14 +713,14 @@ class AlkaUnitTest {
         val vless = LinkParser.parse(
             "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls#DE"
         )!!
-        // Default: no multiplex anywhere.
+
         assertFalse(XrayConfig.build(vless, listOf("1.1.1.1")).contains("multiplex"))
         val muxed = proxyOutbound(XrayConfig.build(
             vless, listOf("1.1.1.1"), options = XrayOptions(muxEnabled = true)
         )).getJSONObject("settings").getJSONObject("multiplex")
         assertTrue(muxed.getBoolean("enabled"))
         assertEquals(8, muxed.getInt("concurrency"))
-        // VMess multiplexes too; flow (Vision) never does.
+
         val vmess = LinkParser.parse(
             "vmess://11111111-2222-3333-4444-555555555555@vm.example.com:443?security=tls#VM"
         )!!
@@ -745,7 +734,7 @@ class AlkaUnitTest {
         assertFalse(XrayConfig.build(
             vision, listOf("1.1.1.1"), options = XrayOptions(muxEnabled = true)
         ).contains("multiplex"))
-        // Other protocols never get multiplex.
+
         for (link in listOf(
             "trojan://secret@tr.example.com:8443#TR",
             "ss://YWVzLTI1Ni1nY206bXktcGFzc3dvcmQ@ss.example.com:8388#SS",
@@ -770,7 +759,7 @@ class AlkaUnitTest {
             p, listOf("1.1.1.1"), options = XrayOptions(bypassLan = false)
         )
         for (cidr in XrayConfig.PRIVATE_CIDRS) assertFalse(cidr, off.contains(cidr))
-        // DNS rule and catch-all survive; nothing routes direct anymore.
+
         val rules = routingRules(off)
         assertEquals(2, rules.length())
         assertEquals("53", rules.getJSONObject(0).getString("port"))
@@ -794,14 +783,14 @@ class AlkaUnitTest {
             )
         )
         val rules = routingRules(config)
-        // DNS, block, direct, proxy, private CIDRs, catch-all.
+
         assertEquals(6, rules.length())
         assertEquals("53", rules.getJSONObject(0).getString("port"))
         assertEquals("proxy", rules.getJSONObject(0).getString("outboundTag"))
 
         assertEquals("block", rules.getJSONObject(1).getString("outboundTag"))
         val block = rules.getJSONObject(1).getJSONArray("domain")
-        assertEquals(2, block.length()) // geosite: entry dropped
+        assertEquals(2, block.length())
         assertEquals("domain:ads.example.com", block.getString(0))
         assertEquals("keyword:tracker", block.getString(1))
 
@@ -835,7 +824,7 @@ class AlkaUnitTest {
         fun allowInsecure(config: String) = proxyOutbound(config)
             .getJSONObject("streamSettings").getJSONObject("tlsSettings")
             .getBoolean("allowInsecure")
-        // Defaults: IPv4-only DNS, profile's own allowInsecure (false).
+
         val def = XrayConfig.build(p, listOf("1.1.1.1"))
         assertEquals("UseIPv4", queryStrategy(def))
         assertFalse(allowInsecure(def))
@@ -845,7 +834,7 @@ class AlkaUnitTest {
         )
         assertEquals("UseIP", queryStrategy(overridden))
         assertTrue(allowInsecure(overridden))
-        // Override never turns a profile's own allowInsecure off.
+
         val insecureProfile = LinkParser.parse(
             "vless://11111111-2222-3333-4444-555555555555@de.example.com:443" +
                 "?security=tls&allowInsecure=1#DE"
@@ -880,5 +869,66 @@ class AlkaUnitTest {
                 assertFalse(config, config.contains("geosite"))
             }
         }
+    }
+
+    @Test
+    fun torPlan_autoCdnTriesDirectThenSnowflakeThenObfs4() {
+        val plan = TorBridges.plan(TorConnectMode.AUTO_CDN, "")
+        assertEquals(listOf("مستقیم", "Snowflake", "obfs4"), plan.map { it.methodLabel })
+        assertTrue(plan[0].bridgeLines.isEmpty())
+        assertTrue(plan[1].needsSnowflake)
+        assertTrue(plan[2].needsObfs4)
+        assertTrue(plan.sumOf { it.timeoutMs } <= 150_000)
+    }
+
+    @Test
+    fun torPlan_singleModes() {
+        assertEquals(1, TorBridges.plan(TorConnectMode.DIRECT, "").size)
+        val snow = TorBridges.plan(TorConnectMode.SNOWFLAKE, "").single()
+        assertTrue(snow.bridgeLines.all { it.startsWith("snowflake ") })
+        val obfs = TorBridges.plan(TorConnectMode.OBFS4, "").single()
+        assertTrue(obfs.bridgeLines.all { it.startsWith("obfs4 ") && it.contains("cert=") })
+    }
+
+    @Test
+    fun torManual_parseValidAndRejectsUnsupported() {
+        val ok = TorBridges.parseManual(
+            "Bridge obfs4 1.2.3.4:443 " + "A".repeat(40) + " cert=xyz iat-mode=0\n" +
+                "5.6.7.8:9001 " + "B".repeat(40)
+        )
+        assertEquals(null, ok.errorFa)
+        assertEquals(2, ok.lines.size)
+        assertTrue(ok.lines[0].startsWith("obfs4 "))
+        val plan = TorBridges.plan(
+            TorConnectMode.MANUAL,
+            "obfs4 1.2.3.4:443 " + "A".repeat(40) + " cert=xyz iat-mode=0"
+        )
+        assertTrue(plan.single().needsObfs4)
+        assertTrue(TorBridges.parseManual("").errorFa != null)
+        assertTrue(
+            TorBridges.parseManual(
+                "webtunnel 1.2.3.4:443 " + "C".repeat(40) + " url=https://example.com ver=0.0.1"
+            ).errorFa != null
+        )
+        assertTrue(TorBridges.parseManual("obfs4 1.2.3.4:443 short cert=xyz").errorFa != null)
+        assertTrue(
+            TorBridges.parseManual("obfs4 1.2.3.4:443 " + "D".repeat(40)).errorFa != null
+        )
+        assertTrue(TorBridges.plan(TorConnectMode.MANUAL, "").isEmpty())
+    }
+
+    @Test
+    fun torSnowflakeParams_extractedFromBuiltin() {
+        assertTrue(
+            TorBridges.snowflakeParam(TorBridges.builtinSnowflake, "url")
+                .startsWith("https://")
+        )
+        assertTrue(
+            TorBridges.snowflakeParam(TorBridges.builtinSnowflake, "fronts").isNotBlank()
+        )
+        assertTrue(
+            TorBridges.snowflakeParam(TorBridges.builtinSnowflake, "ice")
+                .contains("stun:")
+        )
     }
 }

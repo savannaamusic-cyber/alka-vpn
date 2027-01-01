@@ -8,11 +8,6 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
 
-/**
- * Real exit-node location, fetched THROUGH the tunnel's local SOCKS proxy so
- * the answer describes the exit IP, not the device's own connection.
- * All lookups are best-effort: [fetch] returns null instead of throwing.
- */
 data class ExitLocation(
     val ip: String,
     val country: String? = null,
@@ -25,7 +20,6 @@ data class ExitLocation(
     companion object {
         private const val TIMEOUT_MS = 8_000
 
-        /** "DE" -> 🇩🇪 ; empty for null/invalid codes. */
         fun flagEmoji(countryCode: String?): String {
             val code = countryCode?.trim()?.uppercase().orEmpty()
             if (code.length != 2 || code.any { it !in 'A'..'Z' }) return ""
@@ -33,10 +27,6 @@ data class ExitLocation(
                 .joinToString("") { String(Character.toChars(it)) }
         }
 
-        /**
-         * Tries ip-api.com, then ipapi.co, then api.ipify.org (IP only),
-         * all via SOCKS5 on 127.0.0.1:[socksPort]. 8s timeout per attempt.
-         */
         suspend fun fetch(socksPort: Int): ExitLocation? = withContext(Dispatchers.IO) {
             val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
             runCatching {
@@ -63,7 +53,6 @@ data class ExitLocation(
             }
         }
 
-        /** ip-api.com shape; null unless status == "success" with an IP. */
         fun parseIpApi(json: String): ExitLocation? {
             val o = JSONObject(json)
             if (o.optString("status") != "success") return null
@@ -77,7 +66,6 @@ data class ExitLocation(
             )
         }
 
-        /** ipapi.co shape; null on error payloads / missing IP. */
         fun parseIpapiCo(json: String): ExitLocation? {
             val o = JSONObject(json)
             if (o.optBoolean("error", false)) return null
@@ -91,7 +79,6 @@ data class ExitLocation(
             )
         }
 
-        /** api.ipify.org shape: IP only, no location. */
         fun parseIpify(json: String): ExitLocation? {
             val ip = JSONObject(json).optString("ip").ifBlank { return null }
             return ExitLocation(ip = ip)

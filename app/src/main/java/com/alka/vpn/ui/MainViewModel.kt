@@ -44,13 +44,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * ALKANG 3.2 view model.
- *
- * Engine logic: V2Ray when a config is selected; when there is no V2Ray
- * config (none imported or none selected) it auto-switches to Tor (free).
- * Manual Tor / V2Ray choice lives in Settings (EngineMode).
- */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settingsRepo = SettingsRepository(app)
     val settings: StateFlow<AppSettings> = settingsRepo.settings
@@ -63,11 +56,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val torEngine = TorEngine(app)
     private val xrayEngine = XrayEngine(app, profileStore)
 
-    /** Engine that will actually run right now (auto-Tor aware). */
     private val _effectiveEngine = MutableStateFlow(EffectiveEngine.TOR)
     val effectiveEngine: StateFlow<EffectiveEngine> = _effectiveEngine.asStateFlow()
 
-    /** True when Tor is chosen automatically because no config exists. */
     private val _autoTor = MutableStateFlow(true)
     val autoTor: StateFlow<Boolean> = _autoTor.asStateFlow()
 
@@ -76,6 +67,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _engineState = MutableStateFlow<EngineState>(EngineState.Disconnected)
     val engineState: StateFlow<EngineState> = _engineState.asStateFlow()
+
+    private val _torMethod = MutableStateFlow<String?>(null)
+    val torMethod: StateFlow<String?> = _torMethod.asStateFlow()
     val logs: StateFlow<List<String>> = LogStore.entries
 
     private val _errorMessage = MutableStateFlow<String?>(null)
@@ -92,11 +86,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _upSpeed = MutableStateFlow<Long?>(null)
     val upSpeed: StateFlow<Long?> = _upSpeed.asStateFlow()
 
-    /**
-     * Real measured delay per profile id (ms); -1 = failed. Persisted in
-     * [ProfileStore], so results survive restarts, page/group switches
-     * and sorting; this flow just mirrors the stored entries.
-     */
     private val _pingResults = MutableStateFlow<Map<String, Long>>(
         profileStore.pingResults.value.mapNotNull { (id, e) ->
             e.realMs?.let { id to it }
@@ -106,7 +95,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _pinging = MutableStateFlow<Set<String>>(emptySet())
     val pinging: StateFlow<Set<String>> = _pinging.asStateFlow()
 
-    /** TCPing results per profile id (ms); -1 = port did not answer. Persisted like [pingResults]. */
     private val _tcpPingResults = MutableStateFlow<Map<String, Long>>(
         profileStore.pingResults.value.mapNotNull { (id, e) ->
             e.tcpMs?.let { id to it }
@@ -124,7 +112,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _speedTesting = MutableStateFlow(false)
     val speedTesting: StateFlow<Boolean> = _speedTesting.asStateFlow()
 
-    /** User intent: true after pressing connect, false after manual disconnect. */
     @Volatile private var wantConnected = false
     private var watchdogJob: Job? = null
     private var reconnectJob: Job? = null
@@ -141,14 +128,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }.toMap()
             }
         }
-        // Notification «قطع اتصال» action + system revoke land here.
-        // Always handle it (return true): manual disconnect wins even if
-        // UI state desynced from a still-live tunnel.
+
         AlkaVpnService.onDisconnectRequest = {
             manualDisconnect()
             true
         }
-        // Effective engine follows settings + selected profile.
+
         viewModelScope.launch {
             combine(settings, selectedProfileId, profiles) { s, _, _ -> s }
                 .collect { refreshEffectiveEngine() }
@@ -157,6 +142,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             torEngine.state.collect {
                 if (_effectiveEngine.value == EffectiveEngine.TOR) _engineState.value = it
             }
+        }
+        viewModelScope.launch {
+            torEngine.method.collect { _torMethod.value = it }
         }
         viewModelScope.launch {
             xrayEngine.state.collect {
@@ -178,8 +166,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshEffectiveEngine()
         registerNetworkCallback(app)
-        // «به‌روزرسانی خودکار اشتراک‌ها»: once per app open, in the
-        // background; failures only land in the log, never a popup.
+
         if (settings.value.autoUpdateSubs && subscriptions.value.isNotEmpty()) {
             viewModelScope.launch {
                 LogStore.log(
@@ -222,11 +209,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * True when some VPN transport is up while ALKANG itself is not
-     * connected/connecting — i.e. another app's VPN. We never kill it
-     * silently; the UI asks the user first.
-     */
     fun isOtherVpnActive(): Boolean {
         if (_engineState.value is EngineState.Connected ||
             _engineState.value is EngineState.Connecting
@@ -250,7 +232,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsRepo.update { it.copy(darkTheme = dark) }
     }
 
-    /** Generic settings update for the advanced-settings UI. */
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         settingsRepo.update(transform)
     }
@@ -260,9 +241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    // Never tear down a healthy tunnel just because the
-                    // network changed: check real health first, reconnect
-                    // only when the tunnel is actually dead.
+
                     if (wantConnected && settings.value.autoReconnect &&
                         engineState.value is EngineState.Connected
                     ) {
@@ -288,7 +267,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** No-disconnect watchdog: real engine health check, auto-reconnect. */
     private fun startWatchdog() {
         watchdogJob?.cancel()
         if (!settings.value.autoReconnect) return
@@ -320,10 +298,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         watchdogJob = null
     }
 
-    /**
-     * Bounded auto-reconnect: at most [MAX_RECONNECT_ATTEMPTS] tries with
-     * backoff, then it stops and tells the user instead of retrying forever.
-     */
     private fun scheduleReconnect(delayMs: Long) {
         if (reconnectJob?.isActive == true) return
         reconnectJob = viewModelScope.launch {
@@ -372,12 +346,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Explicit manual disconnect (home button, notification action,
-     * configs status bar): kills watchdog + reconnect first so nothing
-     * brings the tunnel back, then disconnects BOTH engines so a desynced
-     * effective-engine can never strand a live tunnel on the phone.
-     */
     private fun manualDisconnect() {
         wantConnected = false
         reconnectJob?.cancel()
@@ -393,7 +361,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onConnectTap() {
         when (engineState.value) {
             is EngineState.Connected -> manualDisconnect()
-            // Tapping while connecting cancels the attempt for real.
+
             EngineState.Connecting -> {
                 LogStore.log("app", "User cancelled connect attempt")
                 manualDisconnect()
@@ -409,7 +377,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** v2rayNG «راه‌اندازی مجدد خدمات»: restart tunnel with same config. */
     fun restartService() {
         when (engineState.value) {
             is EngineState.Connected, EngineState.Connecting -> {
@@ -431,8 +398,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissNotice() { _notice.value = null }
     fun showNotice(message: String) { _notice.value = message }
 
-    // --- Xray profiles (v2rayNG-style) -----------------------------------------
-
     fun importLinks(text: String) {
         val parsed = LinkParser.parseMany(text)
         if (parsed.isEmpty()) {
@@ -443,11 +408,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _notice.value = "$added کانفیگ اضافه شد ✅"
     }
 
-    /** Add parsed profiles and make sure V2Ray is usable right away. */
     private fun addImportedProfiles(parsed: List<Profile>): Int {
         val added = profileStore.addAll(parsed)
         LogStore.log("xray", "Imported $added profile(s)")
-        // Importing a config switches to V2Ray.
+
         if (added > 0 && settings.value.engineMode == EngineMode.TOR) {
             settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
         }
@@ -455,11 +419,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return added
     }
 
-    /**
-     * QR scan / QR-image result, processed like a clipboard import:
-     * config link(s) are imported directly; a bare http(s) URL is a
-     * subscription and is added (or refreshed when already present).
-     */
     fun importScannedText(text: String) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) {
@@ -487,10 +446,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "لینک باید با vless:// یا vmess:// یا trojan:// یا ss:// یا http شروع بشه."
     }
 
-    /**
-     * Import every config link inside a text file's content. Plain link
-     * lines and base64 subscription bodies are both accepted.
-     */
     fun importFileText(text: String) {
         val parsed = LinkParser.parseSubscriptionBody(text, "")
         if (parsed.isEmpty()) {
@@ -501,10 +456,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _notice.value = "$added کانفیگ از فایل اضافه شد ✅"
     }
 
-    /**
-     * «ایمپورت از لینک»: download [url] (15s timeout, IO) and import
-     * every config link inside it (plain or base64 body).
-     */
     fun importFromUrl(url: String) {
         val trimmed = url.trim()
         if (!trimmed.startsWith("http://", true) &&
@@ -532,7 +483,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** «مرتب‌سازی بر اساس نام»: alphabetical, case-insensitive, stable. */
     fun sortProfilesByName(list: List<Profile>): List<Profile> =
         list.sortedBy { it.name.lowercase() }
 
@@ -579,8 +529,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pingGroup(group: String) =
         ProfileTools.filterGroup(profiles.value, group).forEach { pingProfile(it) }
 
-    // --- v2rayNG group tools ---------------------------------------------------
-
     fun tcpPingProfile(profile: Profile) {
         if (profile.id in _tcpPinging.value) return
         _tcpPinging.value = _tcpPinging.value + profile.id
@@ -600,7 +548,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun tcpPingGroup(group: String) =
         ProfileTools.filterGroup(profiles.value, group).forEach { tcpPingProfile(it) }
 
-    /** Delete every config in [group] (UI confirms first). */
     fun deleteGroup(group: String) {
         val ids = ProfileTools.filterGroup(profiles.value, group).map { it.id }.toSet()
         profileStore.deleteMany(ids)
@@ -608,7 +555,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _notice.value = "${ids.size} کانفیگ حذف شد."
     }
 
-    /** Remove duplicate configs inside [group]; reports how many went. */
     fun removeDuplicates(group: String) {
         val ids = ProfileTools.duplicateIds(
             profiles.value, group, selectedProfileId.value
@@ -622,11 +568,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _notice.value = "${ids.size} کانفیگ تکراری حذف شد ✅"
     }
 
-    /**
-     * «حذف کانفیگ‌های نامعتبر (بر اساس آخرین تست)»: no new test is run.
-     * Invalid = stored real-delay result is a failure (-1). Untested
-     * configs are never returned.
-     */
     fun invalidInGroup(group: String): List<Profile> =
         PingResults.invalidProfiles(
             ProfileTools.filterGroup(profiles.value, group),
@@ -639,7 +580,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _notice.value = "${ids.size} کانفیگ حذف شد ✅"
     }
 
-    /** All share links of [group], one per line (export to clipboard). */
     fun exportGroupLinks(group: String): String =
         ProfileTools.filterGroup(profiles.value, group)
             .joinToString("\n") { it.toShareLink() }
@@ -656,10 +596,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * One subscription refresh. With [silent] (auto-update on app open)
-     * failures are only logged, never shown as a popup.
-     */
     private suspend fun updateSubscriptionInternal(sub: Subscription, silent: Boolean) {
         try {
             val body = withContext(Dispatchers.IO) { fetchUrl(sub.url) }
@@ -693,21 +629,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshEffectiveEngine()
     }
 
-    // --- Backup / restore -------------------------------------------------------
-
-    /** JSON backup: every profile's share link + subscription URLs + main settings. */
     fun buildBackupJson(): String = BackupCodec.encode(
         links = profiles.value.map { it.toShareLink() },
         subscriptions = subscriptions.value,
         settings = settings.value
     )
 
-    /**
-     * Restore a backup by ADDING to what exists (nothing is deleted):
-     * config links become manual profiles, missing subscriptions are
-     * re-added (refresh them from the tools menu), main settings are
-     * applied. Reports exactly what was added.
-     */
     fun restoreBackup(json: String) {
         val backup = BackupCodec.parse(json)
         if (backup == null) {
@@ -751,7 +678,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshEffectiveEngine()
     }
 
-    /** Apply the main settings stored in a backup; invalid values are ignored. */
     private fun applyBackupSettings(json: JSONObject) {
         updateSettings { s ->
             s.copy(
@@ -806,8 +732,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun xrayCoreVersion(): String = xrayEngine.coreVersion()
 
-    // --- stats ----------------------------------------------------------------
-
     private fun startStats(sinceEpochMs: Long) {
         statsJob?.cancel()
         statsJob = viewModelScope.launch {
@@ -840,18 +764,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** Parsed ALKANG backup file (see [BackupCodec]). */
 data class ParsedBackup(
     val links: List<String>,
     val subscriptions: List<Subscription>,
     val settings: JSONObject?
 )
 
-/**
- * Pure backup (de)serialization, unit-testable without Android:
- * `{app, version, exportedAt, configs:[share links],
- *   subscriptions:[{name,url}], settings:{...}}`.
- */
 object BackupCodec {
     const val BACKUP_VERSION = 1
 
@@ -899,7 +817,6 @@ object BackupCodec {
         return root.toString(2)
     }
 
-    /** Null when [json] is not a recognizable ALKANG backup. */
     fun parse(json: String): ParsedBackup? {
         val root = runCatching { JSONObject(json.trim()) }.getOrNull() ?: return null
         val configs = root.optJSONArray("configs")

@@ -25,15 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Dark/light switch recreated in Compose Canvas from the Uiverse CSS the
- * user sent (by Galahhad), with the exact colors and proportions:
- * container 5.625em x 2.5em, sun/moon 2.125em, halo container 3.375em,
- * light bg #3D7EAE, night bg #1D1F2C, sun #ECCA2F, moon #C4C9D1,
- * spots #959DB1, clouds #F3FDFF, back-clouds #AACADF, springy .5s motion.
- * Light: sky capsule, yellow sun, clouds at the bottom.
- * Dark: navy capsule, grey spotted moon, stars.
- */
 @Composable
 fun ThemeSwitch(
     darkTheme: Boolean,
@@ -41,7 +32,7 @@ fun ThemeSwitch(
     modifier: Modifier = Modifier,
     height: Dp = 40.dp
 ) {
-    // 1em = height / 2.5 ; width = 5.625em.
+
     val width = height * (5.625f / 2.5f)
     val fraction by animateFloatAsState(
         targetValue = if (darkTheme) 1f else 0f,
@@ -81,10 +72,9 @@ fun ThemeSwitch(
         }
 
         clipPath(capsule) {
-            // Container background (sky -> night).
+
             drawRect(color = lerp(lightBg, nightBg, fraction))
 
-            // Stars (dark): slide in from the top like the CSS container.
             val starAlpha = fraction
             if (starAlpha > 0.01f) {
                 val starY = -size.height * 0.55f + fraction * size.height * 0.55f
@@ -109,12 +99,11 @@ fun ThemeSwitch(
                 }
             }
 
-            // Clouds (light): puffy row at the bottom, sinks away in dark.
             val cloudAlpha = 1f - fraction
             if (cloudAlpha > 0.01f) {
                 val sink = fraction * size.height * 1.15f
                 val baseY = size.height + 0.28f * em + sink
-                // Back clouds first (bluish), then front clouds (white).
+
                 val back = listOf(
                     Offset(0.2f, 0.55f), Offset(1.15f, 0.75f), Offset(2.1f, 0.5f),
                     Offset(3.1f, 0.8f), Offset(4.15f, 0.55f), Offset(5.1f, 0.75f)
@@ -139,7 +128,6 @@ fun ThemeSwitch(
                 }
             }
 
-            // Sun/moon travel: circle-container offset = (3.375-2.5)/2 = .4375em.
             val offsetEm = 0.4375f
             val containerD = 3.375f * em
             val startCx = -offsetEm * em + containerD / 2f
@@ -147,7 +135,6 @@ fun ThemeSwitch(
             val cx = startCx + (endCx - startCx) * fraction
             val cy = size.height / 2f
 
-            // Translucent halos around the circle (CSS box-shadow rings).
             listOf(1.25f, 0.625f, 0.0f).forEach { extra ->
                 drawCircle(
                     color = Color.White.copy(alpha = 0.10f),
@@ -156,7 +143,6 @@ fun ThemeSwitch(
                 )
             }
 
-            // Sun disc, then moon disc sliding over it.
             val discR = 2.125f * em / 2f
             drawCircle(color = sun, radius = discR, center = Offset(cx, cy))
             drawCircle(
@@ -166,7 +152,7 @@ fun ThemeSwitch(
                 style = Stroke(width = 0.06f * em)
             )
             if (fraction > 0.01f) {
-                // Moon enters from the right of the disc (CSS translateX 100% -> 0).
+
                 val moonCx = cx + discR * 2f * (1f - fraction)
                 val discClip = Path().apply {
                     addOval(
@@ -178,7 +164,7 @@ fun ThemeSwitch(
                 }
                 clipPath(discClip) {
                     drawCircle(color = moon, radius = discR, center = Offset(moonCx, cy))
-                    // Craters (CSS spots), relative to the moon disc.
+
                     val spots = listOf(
                         Triple(0.42f, 0.78f, 0.34f),
                         Triple(1.45f, 1.05f, 0.19f),
@@ -197,7 +183,6 @@ fun ThemeSwitch(
                 }
             }
 
-            // Inner shadow hint (CSS inset box-shadow).
             drawRoundRect(
                 color = Color.Black.copy(alpha = 0.18f),
                 topLeft = Offset(0f, 0f),

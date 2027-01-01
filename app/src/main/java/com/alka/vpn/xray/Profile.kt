@@ -7,16 +7,15 @@ import java.util.UUID
 
 enum class Protocol { VLESS, VMESS, TROJAN, SHADOWSOCKS, SOCKS, HTTP }
 
-/** One user-supplied Xray server profile (v2rayNG-style share link). */
 data class Profile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val protocol: Protocol,
     val address: String,
     val port: Int,
-    val credential: String, // uuid (vless/vmess) or password (trojan/ss/socks/http)
-    val network: String = "tcp", // tcp, ws, grpc, httpupgrade, xhttp, kcp, quic
-    val security: String = "none", // none, tls, reality
+    val credential: String,
+    val network: String = "tcp",
+    val security: String = "none",
     val sni: String = "",
     val host: String = "",
     val path: String = "",
@@ -25,8 +24,8 @@ data class Profile(
     val publicKey: String = "",
     val shortId: String = "",
     val alterId: Int = 0,
-    val encryption: String = "none", // vless encryption / vmess security (auto, aes-128-gcm...)
-    val method: String = "", // shadowsocks cipher
+    val encryption: String = "none",
+    val method: String = "",
     val headerType: String = "none",
     val alpn: String = "",
     val allowInsecure: Boolean = false,
@@ -34,16 +33,15 @@ data class Profile(
     val xhttpMode: String = "",
     val seed: String = "",
     val subscriptionId: String = "",
-    /** Username for SOCKS/HTTP proxy profiles; "" for every other protocol. */
+
     val username: String = ""
 ) {
     fun summary(): String = "${protocol.name.lowercase()} · $address:$port · $network" +
         if (security != "none") " · $security" else ""
 
-    /** Flag emoji already present in the profile name (subscriptions), else globe. */
     val flagEmoji: String
         get() {
-            // Regional-indicator pair = flag emoji (surrogate pairs in UTF-16).
+
             var i = 0
             while (i < name.length - 3) {
                 val cp1 = Character.codePointAt(name, i)
@@ -62,7 +60,6 @@ data class Profile(
             return "🌐"
         }
 
-    /** Rebuild a share link (for copy / view-details). */
     fun toShareLink(): String {
         fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
         val hostPart = if (address.contains(':')) "[$address]" else address
@@ -109,9 +106,7 @@ data class Profile(
             }
             Protocol.SOCKS, Protocol.HTTP -> {
                 val scheme = protocol.name.lowercase()
-                // Plain user:pass userinfo (parser also accepts base64).
-                // "user:" (empty pass) keeps a username-only profile from
-                // looking like a base64 blob on re-parse.
+
                 val userInfo = when {
                     username.isNotBlank() -> "${enc(username)}:${enc(credential)}@"
                     credential.isNotBlank() -> ":${enc(credential)}@"
@@ -170,18 +165,13 @@ data class Profile(
                 xhttpMode = json.optString("xhttpMode"),
                 seed = json.optString("seed"),
                 subscriptionId = json.optString("subscriptionId"),
-                // Absent in profiles saved before SOCKS/HTTP existed.
+
                 username = json.optString("username")
             )
         }.getOrNull()
     }
 }
 
-/**
- * Parser for v2rayNG-style share links: vless://, vmess://, trojan://,
- * ss://, socks:// and http://.
- * Pure JVM (java.util.Base64) so it is unit-testable without Android.
- */
 object LinkParser {
 
     fun parseMany(text: String, subscriptionId: String = ""): List<Profile> =
@@ -209,7 +199,6 @@ object LinkParser {
         }.getOrNull()
     }
 
-    /** Decode a subscription body: base64 (maybe url-safe, maybe plain lines). */
     fun parseSubscriptionBody(body: String, subscriptionId: String): List<Profile> {
         val direct = parseMany(body, subscriptionId)
         if (direct.isNotEmpty()) return direct
@@ -217,8 +206,6 @@ object LinkParser {
         val decoded = decodeBase64(cleaned) ?: return emptyList()
         return parseMany(decoded, subscriptionId)
     }
-
-    // --- vless / trojan -------------------------------------------------------
 
     private fun parseUriStyle(link: String, protocol: Protocol, subId: String): Profile? {
         val (main, fragment) = splitFragment(link)
@@ -257,10 +244,8 @@ object LinkParser {
         )
     }
 
-    // --- vmess ----------------------------------------------------------------
-
     private fun parseVmess(link: String, subId: String): Profile? {
-        // URI style: vmess://uuid@host:port?type=ws&security=tls#name
+
         if (link.substringAfter("://").contains("@")) {
             return parseUriStyle(link, Protocol.VMESS, subId)?.copy(
                 encryption = "auto"
@@ -294,13 +279,10 @@ object LinkParser {
         )
     }
 
-    // --- shadowsocks ----------------------------------------------------------
-
     private fun parseShadowsocks(link: String, subId: String): Profile? {
         val (main, fragment) = splitFragment(link)
         val body = main.substringAfter("://")
-        // SIP002: ss://base64(method:password)@host:port/?plugin=...
-        // Legacy: ss://base64(method:password@host:port)
+
         val (method, password, hostPort) = if (body.contains("@")) {
             val atIndex = body.lastIndexOf('@')
             val userInfo = body.substring(0, atIndex)
@@ -332,14 +314,6 @@ object LinkParser {
         )
     }
 
-    // --- socks / http proxy ---------------------------------------------------
-
-    /**
-     * socks://[user:pass@]host:port#name and http:// likewise. The userinfo
-     * may also be base64(user:pass) (v2rayNG style). Optional query:
-     * ?security=tls&sni=...&allowInsecure=1 for a TLS-wrapped proxy.
-     * credential holds the password, [Profile.username] the username.
-     */
     private fun parseProxyStyle(link: String, protocol: Protocol, subId: String): Profile? {
         val (main, fragment) = splitFragment(link)
         val afterScheme = main.substringAfter("://")
@@ -370,12 +344,6 @@ object LinkParser {
         )
     }
 
-    /**
-     * Plain "user:pass" (url-decoded, password may contain ':'), a bare
-     * username, or base64("user:pass") / base64url. A colon-less blob is
-     * only treated as base64 when it round-trips canonically and decodes to
-     * printable "user:pass" text, so plain usernames stay usernames.
-     */
     private fun decodeProxyUserInfo(raw: String): Pair<String, String> {
         val colon = raw.indexOf(':')
         if (colon >= 0) {
@@ -405,8 +373,6 @@ object LinkParser {
         return given == reEncoded || given == urlEncoded
     }
 
-    // --- helpers --------------------------------------------------------------
-
     private fun normalizeNetwork(raw: String): String = when (raw.lowercase()) {
         "tcp", "raw" -> "tcp"
         "ws", "websocket" -> "ws"
@@ -433,7 +399,7 @@ object LinkParser {
 
     private fun parseHostPort(hostPort: String): Pair<String, Int>? {
         val hp = hostPort.trim().removeSuffix("/")
-        if (hp.startsWith("[")) { // IPv6 literal
+        if (hp.startsWith("[")) {
             val close = hp.indexOf(']')
             if (close < 0) return null
             val address = hp.substring(1, close)

@@ -12,13 +12,12 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "3.4.1"
+        versionCode = 14
+        versionName = "3.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // ABI selection lives in splits below (abiFilters conflicts with splits).
+
     }
 
-    // Per-ABI APKs (Arti + hev + libv2ray are large) plus a universal APK.
     splits {
         abi {
             isEnable = true
@@ -28,9 +27,6 @@ android {
         }
     }
 
-    // Release signing: ALKANG's own upload key (unique to this app, never
-    // shared with any other application). The keystore and password come
-    // only from environment variables (CI secrets); nothing is committed.
     signingConfigs {
         val keystorePath = System.getenv("ALKANG_KEYSTORE_PATH")
         if (!keystorePath.isNullOrBlank()) {
@@ -40,8 +36,7 @@ android {
                 keyAlias = System.getenv("ALKANG_KEY_ALIAS")
                 keyPassword = System.getenv("ALKANG_KEYSTORE_PASSWORD")
                 storeType = "PKCS12"
-                // Explicit signature schemes (Google Play / Android):
-                // v1 (JAR), v2/v3 (Android 7+/9+), v4 (incremental installs).
+
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
@@ -55,8 +50,7 @@ android {
             if (signingConfigs.findByName("release") != null) {
                 signingConfig = signingConfigs.getByName("release")
             } else if (System.getenv("CI") == "true") {
-                // Never produce an unsigned (or debug-signed) release in CI:
-                // a per-runner debug key breaks updates on user devices.
+
                 throw GradleException(
                     "ALKANG release signing keystore not provided in CI. " +
                     "Set ALKANG_KEYSTORE_PATH/ALKANG_KEYSTORE_PASSWORD/ALKANG_KEY_ALIAS."
@@ -89,18 +83,16 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
-    // Arti: official Tor client (Rust) for Android, via Guardian Project maven.
-    // hev-socks5-tunnel native lib is built in CI into src/main/jniLibs.
+
     implementation("org.torproject:arti-mobile:1.7.0.1")
-    // Xray-core via AndroidLibXrayLite; AAR downloaded in CI into app/libs
-    // (pinned release, see .github/workflows/android.yml). For local builds,
-    // download libv2ray.aar from the same release into app/libs/.
+    implementation("com.netzarchitekten:IPtProxy:5.11.0")
+
     implementation(files("libs/libv2ray.aar"))
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    // QR scan (camera) + QR decode/encode from images and share links.
+
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 

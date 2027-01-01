@@ -35,11 +35,6 @@ import com.alka.vpn.R
 import com.alka.vpn.engine.EngineState
 import com.alka.vpn.settings.EffectiveEngine
 
-/**
- * ALKANG home (3.2): minimal by request — just the round connect button in
- * the middle, one status line and one engine/server line. No cards, no
- * crocodile, no long texts (the crocodile lives in About now).
- */
 @Composable
 fun HomeScreen(
     vm: MainViewModel,
@@ -50,6 +45,7 @@ fun HomeScreen(
     val state by vm.engineState.collectAsState()
     val effective by vm.effectiveEngine.collectAsState()
     val autoTor by vm.autoTor.collectAsState()
+    val torMethod by vm.torMethod.collectAsState()
     val profiles by vm.profiles.collectAsState()
     val selectedId by vm.selectedProfileId.collectAsState()
     val duration by vm.durationSec.collectAsState()
@@ -67,8 +63,7 @@ fun HomeScreen(
             .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Header: small logo + wordmark, theme switch. Nothing clipped:
-        // Scaffold already applies the status-bar inset.
+
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -107,7 +102,6 @@ fun HomeScreen(
 
         Spacer(Modifier.weight(1f))
 
-        // The one and only connect button: native red rocker switch.
         RockerConnectButton(
             state = state,
             hapticsEnabled = settings.haptics,
@@ -116,12 +110,12 @@ fun HomeScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // One status line.
         Text(
             when (state) {
                 is EngineState.Connected -> "متصل شد ✅"
                 EngineState.Connecting ->
-                    if (effective == EffectiveEngine.TOR) "در حال اتصال به Tor…"
+                    if (effective == EffectiveEngine.TOR)
+                        "در حال اتصال به Tor" + (torMethod?.let { " · روش: $it" } ?: "") + "…"
                     else "در حال اتصال…"
                 EngineState.Disconnecting -> "در حال قطع…"
                 is EngineState.Error -> "اتصال ناموفق بود"
@@ -140,14 +134,13 @@ fun HomeScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // Config name and exit location: separate, distinct lines.
-        // Location is shown only when really detected through the tunnel.
         Text(
             "کانفیگ: " + when {
                 effective == EffectiveEngine.XRAY && selectedProfile != null ->
                     "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
-                autoTor -> "Tor (خودکار — کانفیگی نیست)"
-                else -> "Tor (رایگان)"
+                autoTor -> "Tor (خودکار — کانفیگی نیست)" +
+                    (torMethod?.let { " · $it" } ?: "")
+                else -> "Tor (رایگان)" + (torMethod?.let { " · $it" } ?: "")
             },
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Bold,
@@ -179,7 +172,6 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Real session numbers, only while actually connected.
         if (connected != null) {
             Spacer(Modifier.height(6.dp))
             Text(

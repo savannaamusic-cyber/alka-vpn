@@ -89,7 +89,6 @@ object NetworkMonitor {
 
     data class TlsResult(val ok: Boolean, val detail: String)
 
-    /** Real TLS handshake with full certificate validation (no bypass). */
     suspend fun tlsHandshake(host: String, port: Int = 443): TlsResult = withContext(Dispatchers.IO) {
         runCatching {
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory

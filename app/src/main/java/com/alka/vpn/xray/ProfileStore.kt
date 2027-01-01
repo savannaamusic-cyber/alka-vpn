@@ -27,7 +27,6 @@ data class Subscription(
     }
 }
 
-/** Persisted Xray profiles + subscriptions (user-supplied only, no bundled servers). */
 class ProfileStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("alka_profiles", Context.MODE_PRIVATE)
@@ -41,11 +40,6 @@ class ProfileStore(context: Context) {
     private val _selectedId = MutableStateFlow(prefs.getString("selectedId", null))
     val selectedId: StateFlow<String?> = _selectedId.asStateFlow()
 
-    /**
-     * Persisted real-delay + TCPing results per profile id. Loaded from
-     * prefs and pruned against current profiles, so pings survive app
-     * restarts but never outlive an edited/deleted config.
-     */
     private val _pingResults = MutableStateFlow(
         PingResults.prune(
             PingResults.decode(prefs.getString("pingResults", null)),
@@ -67,13 +61,11 @@ class ProfileStore(context: Context) {
         prefs.edit().putString("pingResults", PingResults.encode(results)).apply()
     }
 
-    /** Drop pings for profiles that no longer exist or whose config changed. */
     private fun prunePingResults() {
         val pruned = PingResults.prune(_pingResults.value, _profiles.value)
         if (pruned != _pingResults.value) savePingResults(pruned)
     }
 
-    /** Strictly the user-selected profile; null means "no config" (-> Tor auto). */
     fun selected(): Profile? = _profiles.value.firstOrNull { it.id == _selectedId.value }
 
     fun select(id: String) {
@@ -93,8 +85,7 @@ class ProfileStore(context: Context) {
         val oldSubProfiles = _profiles.value.filter { it.subscriptionId == subscriptionId }
         val kept = _profiles.value.filter { it.subscriptionId != subscriptionId }
         saveProfiles(kept + newProfiles)
-        // Identical configs keep their ping under the fresh id; changed or
-        // removed configs lose the stale result.
+
         val carried = PingResults.carryOver(_pingResults.value, oldSubProfiles, newProfiles)
         savePingResults(
             PingResults.prune(_pingResults.value - oldSubProfiles.map { it.id }.toSet(), kept) +
@@ -109,7 +100,7 @@ class ProfileStore(context: Context) {
 
     fun update(profile: Profile) {
         saveProfiles(_profiles.value.map { if (it.id == profile.id) profile else it })
-        // Editing connection fields invalidates the old ping; a rename keeps it.
+
         prunePingResults()
     }
 
@@ -122,7 +113,6 @@ class ProfileStore(context: Context) {
 
     fun delete(id: String) = deleteMany(setOf(id))
 
-    /** Bulk delete (group tools); selection moves to the first remaining. */
     fun deleteMany(ids: Set<String>) {
         if (ids.isEmpty()) return
         saveProfiles(_profiles.value.filter { it.id !in ids })

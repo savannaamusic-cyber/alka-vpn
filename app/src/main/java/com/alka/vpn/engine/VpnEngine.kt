@@ -12,14 +12,10 @@ data class ServerInfo(
     val ip: String? = null,
     val isp: String? = null
 ) {
-    /** Flag emoji for [countryCode], or empty when unknown. */
+
     val flagEmoji: String get() = ExitLocation.flagEmoji(countryCode)
 }
 
-/**
- * Real engine states. [Connected] may ONLY be emitted after the underlying
- * tunnel engine confirms an established tunnel — never optimistically.
- */
 sealed interface EngineState {
     data object Disconnected : EngineState
     data object Connecting : EngineState
@@ -28,11 +24,6 @@ sealed interface EngineState {
     data class Error(val reason: String) : EngineState
 }
 
-/**
- * Auto-reconnect gate. A manual disconnect (wantConnected=false) always
- * wins: the watchdog must never bring the tunnel back after the user
- * pressed disconnect, whatever the health checks say.
- */
 object ReconnectPolicy {
     fun shouldReconnect(
         wantConnected: Boolean,
@@ -44,7 +35,7 @@ object ReconnectPolicy {
 
 interface VpnEngine {
     val state: StateFlow<EngineState>
-    /** True when the engine has everything it needs to attempt a tunnel. */
+
     fun isConfigured(): Boolean
     suspend fun connect(settings: AppSettings)
     suspend fun disconnect()

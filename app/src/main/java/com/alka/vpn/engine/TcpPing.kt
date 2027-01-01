@@ -5,12 +5,6 @@ import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
 
-/**
- * TCPing (v2rayNG «آزمایش تأخیر TCP»): a real TCP connect to the server's
- * address:port, timed. Returns elapsed ms, or -1 when the connect fails or
- * times out. This only proves the port answers — real delay through the
- * core is measured separately.
- */
 object TcpPing {
     const val TIMEOUT_MS = 5_000
 

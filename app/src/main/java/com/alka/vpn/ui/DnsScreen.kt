@@ -251,4 +251,3 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
         Spacer(Modifier.height(24.dp))
     }
 }
-

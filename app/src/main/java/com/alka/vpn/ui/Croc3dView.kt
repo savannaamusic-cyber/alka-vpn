@@ -30,11 +30,6 @@ private fun jsState(state: EngineState): String = when (state) {
     else -> "idle"
 }
 
-/**
- * 3D crocodile (Three.js, fully offline from assets/croc3d/).
- * Falls back to the mascot PNG if the WebView fails to load.
- * Rendering pauses when the lifecycle is not RESUMED.
- */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun Croc3dView(state: EngineState, animationsEnabled: Boolean, modifier: Modifier = Modifier) {

@@ -27,11 +27,16 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.R
 import com.alka.vpn.settings.EffectiveEngine
+import com.alka.vpn.engine.TorBridges
+import com.alka.vpn.engine.TorConnectMode
 import com.alka.vpn.settings.EngineMode
 
 @Composable
@@ -129,6 +136,74 @@ fun AppSettingsScreen(
             }
         }
 
+        SectionTitle("Tor — CDN و پل")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    "CDN و پل کجا کمک می‌کنه؟ وقتی اتصال مستقیم Tor فیلتر یا بسته‌ست. " +
+                        "ترافیک از مسیر دیگه‌ای (Snowflake یا پل obfs4) به Tor می‌رسه و " +
+                        "شانس وصل‌شدن بالا می‌ره؛ سرعت رو بیشتر نمی‌کنه و ممکنه کندتر هم باشه.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                TorConnectMode.entries.forEach { mode ->
+                    EngineOptionRow(
+                        mode.labelFa,
+                        mode.descFa,
+                        settings.torConnectMode == mode
+                    ) { vm.settingsRepo.update { it.copy(torConnectMode = mode) } }
+                }
+                if (settings.torConnectMode == TorConnectMode.MANUAL) {
+                    var draft by remember(settings.torManualBridges) {
+                        mutableStateOf(settings.torManualBridges)
+                    }
+                    var message by remember { mutableStateOf<String?>(null) }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        label = { Text("خط‌های پل (هر پل یک خط)") },
+                        placeholder = { Text("obfs4 1.2.3.4:443 ... cert=... iat-mode=0") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = {
+                        val result = TorBridges.parseManual(draft)
+                        if (result.errorFa != null) {
+                            message = result.errorFa
+                        } else {
+                            vm.settingsRepo.update { it.copy(torManualBridges = draft) }
+                            message = "${result.lines.size} پل ذخیره شد ✅"
+                        }
+                    }) {
+                        Text("ذخیره پل‌ها", fontWeight = FontWeight.Bold)
+                    }
+                    message?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "پل رو می‌تونی از bridges.torproject.org یا ربات تلگرام GetBridgesBot بگیری. " +
+                            "پل WebTunnel و meek توی ALKANG پشتیبانی نمی‌شه.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "پل‌های داخلی Snowflake و obfs4 از Tor Project گرفته شده‌ن.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         SectionTitle("اتصال")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
@@ -196,7 +271,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.2 · موتورها و مجوزها", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.5.0 · موتورها و مجوزها", onOpenAbout)
 
         Spacer(Modifier.height(24.dp))
     }
@@ -290,11 +365,11 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.2",
+            "نسخه 3.5.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        // 3D crocodile lives here now; Home is just the connect button.
+
         val settings by vm.settings.collectAsState()
         val state by vm.engineState.collectAsState()
         Croc3dView(
@@ -312,7 +387,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
                     "با پینگ واقعی و TUN مستقیم مثل v2rayNG.\n" +
                     "• Tor: رایگان و بدون حساب؛ وقتی کانفیگ V2Ray نیست، خودکار انتخاب می‌شه.\n\n" +
                     "هسته Xray: ${vm.xrayCoreVersion().ifBlank { "—" }}\n\n" +
-                    "مجوزها: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · " +
+                    "مجوزها: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · IPtProxy (MIT) · " +
                     "hev-socks5-tunnel (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface

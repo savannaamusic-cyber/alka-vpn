@@ -91,7 +91,6 @@ fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange
     }
 }
 
-/** Multiline LTR domain list editor (one domain per line). */
 @Composable
 private fun RoutingDomainsField(
     label: String,
@@ -601,7 +600,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
         results.forEach { (name, value) ->
             GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
                 Column {
-                    Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium) // no uppercase: Persian
+                    Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }

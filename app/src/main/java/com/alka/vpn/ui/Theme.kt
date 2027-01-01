@@ -17,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.alka.vpn.R
 
-/** Brand constants (state colors stay recognizable in both themes). */
 object AlkaColors {
     val Primary = Color(0xFF00C878)
     val PrimaryBright = Color(0xFF39FF88)
@@ -68,7 +67,6 @@ private val lightScheme = lightColorScheme(
     outlineVariant = Color(0xFFCFE3D6)
 )
 
-/** Vazirmatn — Persian UI typeface (also covers Latin technical terms). */
 val Vazirmatn = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_medium, FontWeight.Medium),
@@ -78,9 +76,6 @@ val Vazirmatn = FontFamily(
     Font(R.font.vazirmatn_bold, FontWeight.Black)
 )
 
-// letterSpacing stays 0 for Persian styles: any tracking breaks the
-// connected letterforms of Persian script. Only displayLarge (Latin
-// ALKANG wordmark) keeps its tracking.
 private val typography = Typography(
     displayLarge = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.Black, fontSize = 40.sp, letterSpacing = 2.sp),
     displayMedium = TextStyle(fontFamily = Vazirmatn, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, letterSpacing = 0.sp),
@@ -108,7 +103,7 @@ fun AlkaTheme(
         colorScheme = if (darkTheme) darkScheme else lightScheme,
         typography = typography
     ) {
-        // Bare Text() calls (no explicit style) inherit Vazirmatn too.
+
         CompositionLocalProvider(
             LocalTextStyle provides TextStyle(fontFamily = Vazirmatn, letterSpacing = 0.sp),
             content = content

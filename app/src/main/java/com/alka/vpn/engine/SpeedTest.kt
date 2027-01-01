@@ -7,11 +7,6 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
 
-/**
- * Honest download speed test THROUGH the tunnel's local SOCKS proxy:
- * downloads a fixed payload from Cloudflare and divides bytes by elapsed
- * wall time (connection setup included). Returns Mbps, or null on failure.
- */
 object SpeedTest {
 
     const val DEFAULT_BYTES = 5_000_000

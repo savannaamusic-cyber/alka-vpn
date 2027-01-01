@@ -29,9 +29,6 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      # hev-socks5-tunnel (tun2socks, MIT) native library.
-      # Upstream Android build: clone the repo as ./jni and run ndk-build
-      # in the parent directory (uses jni/Android.mk + jni/Application.mk).
       - name: Build hev-socks5-tunnel native library
         env:
           HEV_COMMIT: 7e0a318bb157b25f660fdf5477b8e89a13097065
@@ -56,7 +53,6 @@ jobs:
           done
           ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libhev-socks5-tunnel.so
 
-      # Xray-core (AndroidLibXrayLite, MPL-2.0 core) pinned release AAR.
       - name: Download libv2ray AAR
         env:
           LIBV2RAY_TAG: v26.12.31
@@ -67,7 +63,6 @@ jobs:
             "https://github.com/2dust/AndroidLibXrayLite/releases/download/$LIBV2RAY_TAG/libv2ray.aar"
           ls -lh app/libs/libv2ray.aar
 
-      # ALKANG upload keystore from secrets (never committed to the repo).
       - name: Decode release keystore
         env:
           ALKANG_KEYSTORE_BASE64: ${{ secrets.ALKANG_KEYSTORE_BASE64 }}

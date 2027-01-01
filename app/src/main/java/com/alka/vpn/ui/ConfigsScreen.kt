@@ -113,12 +113,6 @@ import kotlinx.coroutines.withContext
 
 private val ProtocolOrange = Color(0xFFF57C00)
 
-/**
- * V2Ray configs, v2rayNG-style (3.2): «فایل کانفیگ» top bar with search / +
- * / tools menu, subscription group chips, server rows (name+flag, masked
- * address, orange protocol, real + TCP ping), selected-row actions and a
- * bottom status bar with play/stop. Every menu tool is real.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
@@ -153,7 +147,6 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
     var invalidCandidates by remember { mutableStateOf<List<Profile>?>(null) }
     var highlightId by remember { mutableStateOf<String?>(null) }
 
-    // If the current group disappeared, fall back to all.
     LaunchedEffect(subscriptions) {
         if (group != ProfileTools.ALL_GROUPS &&
             group != ProfileTools.MANUAL_GROUP &&
@@ -196,8 +189,6 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
     }
 
-    // --- Import / backup launchers (QR, image, file, backup) -----------------
-
     suspend fun readUriText(uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
             context.contentResolver.openInputStream(uri)
@@ -206,7 +197,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
     }
 
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
-        // contents == null means the user backed out of the scanner.
+
         result?.contents?.let { vm.importScannedText(it) }
     }
     val qrImageLauncher = rememberLauncherForActivityResult(
@@ -280,7 +271,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        // --- Top bar (v2rayNG): title, search, +, tools -------------------
+
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -515,7 +506,6 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             }
         }
 
-        // --- Group chips ---------------------------------------------------
         val counts = remember(profiles) { ProfileTools.groupCounts(profiles) }
         LazyRow(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -563,7 +553,6 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
 
         Spacer(Modifier.height(6.dp))
 
-        // --- Server list ----------------------------------------------------
         LazyColumn(Modifier.weight(1f), state = listState) {
             if (visible.isEmpty()) {
                 item {
@@ -633,7 +622,6 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             }
         }
 
-        // --- Bottom status bar (v2rayNG): play/stop + status ----------------
         val connected = state is EngineState.Connected
         val connecting = state is EngineState.Connecting
         Row(
@@ -698,8 +686,6 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             }
         }
     }
-
-    // --- Dialogs ---------------------------------------------------------------
 
     if (showManualImport) {
         var text by remember { mutableStateOf("") }
@@ -1115,7 +1101,7 @@ private fun ServerRow(
                     }
                 }
             }
-            // Real delay + TCPing, colored; only measured values shown.
+
             Column(horizontalAlignment = Alignment.End) {
                 when {
                     pinging -> CircularProgressIndicator(
@@ -1286,7 +1272,6 @@ private fun EditProfileDialog(
     )
 }
 
-/** Build a QR bitmap from a share link; null when the link is too long. */
 private fun makeQrBitmap(text: String, sizePx: Int = 720): Bitmap? = runCatching {
     val hints = mapOf(
         EncodeHintType.CHARACTER_SET to "UTF-8",
@@ -1306,10 +1291,6 @@ private fun makeQrBitmap(text: String, sizePx: Int = 720): Bitmap? = runCatching
     bitmap
 }.getOrNull()
 
-/**
- * Decode a QR code from a picked image (downscaled first so huge photos
- * don't OOM). Tries the normal and inverted luminance. Null = no QR.
- */
 private fun decodeQrFromImage(context: Context, uri: Uri): String? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use {

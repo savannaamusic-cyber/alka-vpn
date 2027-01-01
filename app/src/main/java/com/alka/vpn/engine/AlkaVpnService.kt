@@ -18,19 +18,6 @@ import com.alka.vpn.data.LogStore
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.SplitMode
 
-/**
- * Android VpnService host for the tunnel + the ongoing status notification.
- *
- * The TUN interface is established ONLY when an engine has a real tunnel to
- * attach (Tor after bootstrap, Xray core with its tun inbound). This service
- * never claims traffic is tunneled on its own.
- *
- * Notification: foreground-service notification showing the REAL state
- * (connecting / connected with server + exit IP/country when known) and a
- * «قطع اتصال» action that asks the ViewModel to disconnect. Removed on
- * disconnect/error. If POST_NOTIFICATIONS is denied on Android 13+ the
- * service still runs; the notification is simply not shown by the system.
- */
 class AlkaVpnService : VpnService() {
 
     private var tunInterface: ParcelFileDescriptor? = null
@@ -46,14 +33,11 @@ class AlkaVpnService : VpnService() {
             ACTION_STOP -> stopNow()
             ACTION_DISCONNECT -> {
                 LogStore.log("service", "Disconnect requested from notification")
-                // If no ViewModel is alive to tear the engine down (app was
-                // closed while the VPN stayed up), stop the tunnel here:
-                // a manual disconnect must always win.
+
                 val handled = runCatching { onDisconnectRequest?.invoke() ?: false }
                     .getOrDefault(false)
                 if (!handled) {
-                    // No live ViewModel: tear the engine core down via the
-                    // hook it registered on connect, then stop the service.
+
                     runCatching { engineTeardown?.invoke() }
                     stopNow()
                 }
@@ -65,14 +49,12 @@ class AlkaVpnService : VpnService() {
                 startForegroundWith(title, text, connected)
             }
             ACTION_START -> startForegroundWith("ALKANG", "در حال اتصال…", connected = false)
-            // Null/unknown intent = system restart after process death.
-            // Never resurrect a tunnel the user may have disconnected.
+
             else -> stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    /** Explicit manual stop: close TUN, drop notification, stop service. */
     fun stopNow() {
         closeTunnel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -97,11 +79,6 @@ class AlkaVpnService : VpnService() {
         }.onFailure { LogStore.log("service", "startForeground failed: ${it.message}") }
     }
 
-    /**
-     * Builds the TUN interface from user settings (DNS, MTU, split tunneling)
-     * and returns it for the tunnel core. Called by an engine only once a
-     * real tunnel is being established.
-     */
     fun establishInterface(
         settings: AppSettings,
         dnsServers: List<String> = settings.tunnelDnsServers(),
@@ -123,17 +100,15 @@ class AlkaVpnService : VpnService() {
         when (settings.splitMode) {
             SplitMode.INCLUDE -> settings.splitPackages.forEach { pkg ->
                 try { builder.addAllowedApplication(pkg) }
-                catch (_: PackageManager.NameNotFoundException) { /* app uninstalled */ }
+                catch (_: PackageManager.NameNotFoundException) {  }
             }
             SplitMode.EXCLUDE -> settings.splitPackages.forEach { pkg ->
                 try { builder.addDisallowedApplication(pkg) }
-                catch (_: PackageManager.NameNotFoundException) { /* app uninstalled */ }
+                catch (_: PackageManager.NameNotFoundException) {  }
             }
             SplitMode.OFF -> Unit
         }
-        // Never route our own traffic into the TUN — the cores' sockets must
-        // reach the server directly or the tunnel loops. In INCLUDE mode we
-        // are simply not added to the allowed list.
+
         if (settings.splitMode != SplitMode.INCLUDE) {
             runCatching { builder.addDisallowedApplication(packageName) }
         }
@@ -142,7 +117,6 @@ class AlkaVpnService : VpnService() {
         return tunInterface
     }
 
-    /** Engine took ownership of the TUN fd (detachFd); don't close it here. */
     fun markTunDetached() {
         tunInterface = null
     }
@@ -152,12 +126,6 @@ class AlkaVpnService : VpnService() {
         tunInterface = null
     }
 
-    /**
-     * Closing/swiping the app from recents must NOT kill the VPN (user
-     * request): the foreground service is sticky and keeps the tunnel; the
-     * notification «قطع اتصال» action is how the user stops it. Only when
-     * the user turned «ادامه اتصال بعد از بستن برنامه» off do we disconnect.
-     */
     override fun onTaskRemoved(rootIntent: Intent?) {
         val keep = getSharedPreferences("alka_settings", MODE_PRIVATE)
             .getBoolean("keepVpnAfterClose", true)
@@ -187,24 +155,14 @@ class AlkaVpnService : VpnService() {
     }
 
     companion object {
-        /** Live service instance so engines can establish the TUN. */
+
         @Volatile
         var instance: AlkaVpnService? = null
             private set
 
-        /**
-         * Set by the ViewModel; invoked by the notification «قطع اتصال»
-         * action. Returns true when it took over the teardown; false/null
-         * makes the service stop the tunnel itself.
-         */
         @Volatile
         var onDisconnectRequest: (() -> Boolean)? = null
 
-        /**
-         * Registered by whichever engine connected last; lets the service
-         * stop the core/TUN from the notification even after the app (and
-         * its ViewModel) was closed while the VPN stayed up.
-         */
         @Volatile
         var engineTeardown: (() -> Unit)? = null
 
@@ -227,9 +185,7 @@ class AlkaVpnService : VpnService() {
         }
 
         fun stop(context: Context) {
-            // Stop the live instance directly: startService() from the
-            // background throws IllegalStateException on modern Android,
-            // which silently swallowed ACTION_STOP and left the VPN up.
+
             val svc = instance
             if (svc != null) {
                 svc.stopNow()
@@ -244,10 +200,6 @@ class AlkaVpnService : VpnService() {
             }
         }
 
-        /**
-         * Update the ongoing notification with the real state. Safe to call
-         * before the service instance exists (starts it as foreground).
-         */
         fun updateNotification(
             context: Context,
             title: String,
@@ -313,8 +265,7 @@ class AlkaVpnService : VpnService() {
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                // Always offer disconnect — also to cancel while connecting,
-                // and after the app itself is closed (service keeps running).
+
                 .addAction(0, if (connected) "قطع اتصال" else "لغو اتصال", disconnectIntent)
                 .build()
         }

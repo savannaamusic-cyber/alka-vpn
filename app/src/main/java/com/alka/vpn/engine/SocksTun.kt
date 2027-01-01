@@ -8,11 +8,6 @@ import hev.htproxy.TProxyService
 import kotlinx.coroutines.delay
 import java.io.File
 
-/**
- * Shared TUN + hev-socks5-tunnel setup used by Tor and Xray engines:
- * Android TUN interface -> tun2socks -> local SOCKS5 proxy of the engine.
- * DNS goes through hev mapdns so resolution happens inside the tunnel.
- */
 object SocksTun {
     const val TUN_IPV4 = "198.18.0.1"
     const val TUN_IPV6 = "fc00::1"
@@ -54,7 +49,7 @@ object SocksTun {
                 throw IllegalStateException("tun2socks در حال اجرا نیست")
             }
         } catch (e: Exception) {
-            // Never strand an open TUN fd on a failed start.
+
             stop(appContext)
             throw e
         }
@@ -65,9 +60,7 @@ object SocksTun {
     fun stop(context: Context) {
         runCatching { TProxyService.TProxyStopService() }
         running = false
-        // Close the detached TUN fd ourselves: TProxyStopService does not
-        // reliably release it, and an open TUN keeps the VPN interface
-        // alive on the phone after disconnect.
+
         val fd = tunFd
         tunFd = -1
         if (fd >= 0) {

@@ -10,8 +10,6 @@ captures/
 *.keystore
 *.jks
 *.p12
-# Built in CI from hev-socks5-tunnel source:
 app/src/main/jniLibs/
 
-# Downloaded in CI (AndroidLibXrayLite pinned release):
 app/libs/

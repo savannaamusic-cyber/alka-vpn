@@ -27,7 +27,7 @@ object DnsValidation {
         ipv4.matchEntire(v)?.let { m ->
             return m.groupValues.drop(1).all { it.toIntOrNull()?.let { n -> n in 0..255 } == true }
         }
-        // IPv6: contains ':' and parses
+
         if (v.contains(':')) {
             return runCatching { InetAddress.getByName(v) }.isSuccess
         }
@@ -51,7 +51,6 @@ object DnsValidation {
 
 data class DohResult(val ok: Boolean, val latencyMs: Long, val detail: String)
 
-/** Real DNS-over-HTTPS query (JSON API) used by the "Test DNS" action. */
 suspend fun testDoh(dohUrl: String, name: String = "example.com"): DohResult = withContext(Dispatchers.IO) {
     val started = System.currentTimeMillis()
     runCatching {
