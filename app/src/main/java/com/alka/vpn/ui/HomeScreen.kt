@@ -115,6 +115,10 @@ fun HomeScreen(
                 Color(0xFF0C1F14).copy(alpha = 0.12f)
             }
         )
+        ConnectGlow(
+            state = state,
+            modifier = Modifier.fillMaxSize()
+        )
         Column(
             Modifier
                 .fillMaxSize()
