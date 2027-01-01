@@ -77,10 +77,10 @@ jobs:
           build_abi x86_64 x86_64-linux-android26-clang
           ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libciadpi.so
 
-      - name: Set up Go
+      - name: Set up Go for Tor pluggable transports
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.5"
+          go-version: "1.26.10"
 
       - name: Build Tor pluggable transport executables
         env:
@@ -108,6 +108,11 @@ jobs:
           build_pt armeabi-v7a arm armv7a-linux-androideabi26 7
           build_pt x86_64 amd64 x86_64-linux-android26 ""
           ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/liblyrebird.so "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libsnowflake.so
+
+      - name: Set up Go for WARP MASQUE
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
 
       - name: Build WARP MASQUE executable
         env:
