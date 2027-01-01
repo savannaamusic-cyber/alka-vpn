@@ -86,6 +86,7 @@ jobs:
         env:
           LYREBIRD_TAG: 0.10.2
           SNOWFLAKE_TAG: v2.15.5
+          GOTOOLCHAIN: local
           NDK_VERSION: 26.3.11579264
         run: |
           set -eux
@@ -100,9 +101,9 @@ jobs:
             goarm="$4"
             mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
             cd /tmp/lyrebird-build
-            GOOS=android GOARCH="$goarch" GOARM="$goarm" CGO_ENABLED=1 CC="$TOOLCHAIN/$target-clang" CXX="$TOOLCHAIN/$target-clang++" go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/liblyrebird.so" ./cmd/lyrebird
+            GOOS=android GOARCH="$goarch" GOARM="$goarm" CGO_ENABLED=1 CC="$TOOLCHAIN/$target-clang" CXX="$TOOLCHAIN/$target-clang++" go build -trimpath -ldflags="-s -w -checklinkname=0" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/liblyrebird.so" ./cmd/lyrebird
             cd /tmp/snowflake-build
-            GOOS=android GOARCH="$goarch" GOARM="$goarm" CGO_ENABLED=1 CC="$TOOLCHAIN/$target-clang" CXX="$TOOLCHAIN/$target-clang++" go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libsnowflake.so" ./client
+            GOOS=android GOARCH="$goarch" GOARM="$goarm" CGO_ENABLED=1 CC="$TOOLCHAIN/$target-clang" CXX="$TOOLCHAIN/$target-clang++" go build -trimpath -ldflags="-s -w -checklinkname=0" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libsnowflake.so" ./client
           }
           build_pt arm64-v8a arm64 aarch64-linux-android26 ""
           build_pt armeabi-v7a arm armv7a-linux-androideabi26 7
@@ -117,6 +118,7 @@ jobs:
       - name: Build WARP MASQUE executable
         env:
           USQUE_COMMIT: 671805cc9fd54748ace416710c886d556fb33bd0
+          GOTOOLCHAIN: local
           NDK_VERSION: 26.3.11579264
         run: |
           set -eux
