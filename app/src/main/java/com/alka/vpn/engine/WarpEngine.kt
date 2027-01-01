@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.settings.AppSettings
+import com.alka.vpn.settings.WarpMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,17 +36,23 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     @Volatile private var tunFd: Int = -1
     @Volatile private var generation = 0
     @Volatile private var activeSocksPort: Int = 10808
+    @Volatile private var masqueProcess: Process? = null
+    @Volatile private var masqueActive = false
 
     override fun isConfigured(): Boolean = true
 
     override suspend fun connect(settings: AppSettings) {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
+        if (settings.warpMode == WarpMode.MASQUE) {
+            connectMasque(settings)
+            return
+        }
         val gen = ++generation
         activeSocksPort = settings.socksPort
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         _state.value = EngineState.Connecting
-        LogStore.log("warp", "Connect requested")
+        LogStore.log("warp", "Connect requested (WireGuard)")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
             "Cloudflare WARP", connected = false
@@ -61,7 +68,12 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 checkAttempt(gen, deadline)
                 var lastError: Exception? = null
                 var trace: Map<String, String>? = null
-                for (endpoint in account.endpoints()) {
+                val cdnIps = if (settings.cdnManual) {
+                    CdnLists.parseIps(settings.cdnIps).values
+                } else {
+                    emptyList()
+                }
+                for (endpoint in CdnLists.warpEndpoints(cdnIps, account.endpoints())) {
                     checkAttempt(gen, deadline)
                     try {
                         startCore(account, endpoint, settings, deadline, gen)
@@ -85,7 +97,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
                         country = "Cloudflare WARP",
-                        name = "Cloudflare WARP",
+                        name = "Cloudflare WARP · WireGuard",
                         countryCode = verified["loc"],
                         ip = exitIp
                     ),
@@ -112,6 +124,227 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         }
     }
 
+
+    private suspend fun connectMasque(settings: AppSettings) {
+        val gen = ++generation
+        masqueActive = true
+        activeSocksPort = MASQUE_SOCKS_PORT
+        AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
+        val deadline = System.currentTimeMillis() + MASQUE_TIMEOUT_MS
+        _state.value = EngineState.Connecting
+        LogStore.log("warp", "Connect requested (MASQUE)")
+        AlkaVpnService.updateNotification(
+            appContext, "ALKANG — در حال اتصال",
+            "Cloudflare WARP · MASQUE", connected = false
+        )
+        try {
+            withContext(Dispatchers.IO) {
+                val config = ensureMasqueConfig(deadline, gen)
+                val manualIps = if (settings.cdnManual) {
+                    CdnLists.parseIps(settings.cdnIps).values
+                } else {
+                    emptyList()
+                }
+                val manualDomains = if (settings.cdnManual) {
+                    CdnLists.parseDomains(settings.cdnDomains).values
+                } else {
+                    emptyList()
+                }
+                val attempts = mutableListOf<Pair<String?, Boolean>>()
+                for (ip in manualIps) attempts += ip to false
+                attempts += null to false
+                for (ip in manualIps) attempts += ip to true
+                attempts += null to true
+                var trace: Map<String, String>? = null
+                var lastError: Exception? = null
+                for ((ip, http2) in attempts) {
+                    checkAttempt(gen, deadline)
+                    try {
+                        startMasqueProcess(config, ip, http2, manualDomains.firstOrNull(), settings)
+                        trace = verifyWarp(
+                            MASQUE_SOCKS_PORT,
+                            minOf(deadline, System.currentTimeMillis() + 20_000),
+                            gen
+                        )
+                        if (trace != null) break
+                        lastError = IllegalStateException("MASQUE verification failed")
+                    } catch (e: ConnectCancelled) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastError = e
+                        LogStore.log(
+                            "warp",
+                            "MASQUE attempt ip=${ip ?: "default"} http2=$http2 failed: ${e.message}"
+                        )
+                    }
+                    stopMasqueProcess()
+                    SocksTun.stop(appContext)
+                    if (System.currentTimeMillis() >= deadline) break
+                }
+                val verified = trace ?: throw (lastError
+                    ?: IllegalStateException("اتصال WARP MASQUE تأیید نشد"))
+                checkAttempt(gen, deadline)
+                SocksTun.start(appContext, settings, MASQUE_SOCKS_PORT)
+                if (gen != generation) throw ConnectCancelled()
+                val since = System.currentTimeMillis()
+                val exitIp = verified["ip"]
+                _state.value = EngineState.Connected(
+                    server = ServerInfo(
+                        country = "Cloudflare WARP",
+                        name = "Cloudflare WARP · MASQUE",
+                        countryCode = verified["loc"],
+                        ip = exitIp
+                    ),
+                    sinceEpochMs = since
+                )
+                LogStore.log("warp", "Connected via MASQUE, exit ${exitIp ?: ""}".trim())
+                notifyConnected(null, exitIp)
+                enrichExitLocation(since, gen, MASQUE_SOCKS_PORT)
+            }
+        } catch (e: ConnectCancelled) {
+            LogStore.log("warp", "MASQUE connect cancelled by user")
+            withContext(Dispatchers.IO) { teardownMasque() }
+            AlkaVpnService.stop(appContext)
+            if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+        } catch (e: Exception) {
+            LogStore.log("warp", "MASQUE connect failed: ${e.message}")
+            withContext(Dispatchers.IO) { teardownMasque() }
+            AlkaVpnService.stop(appContext)
+            if (gen != generation) {
+                if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+            } else {
+                fail(shortError(e))
+            }
+        }
+    }
+
+    private fun masqueBinary(): File {
+        val binary = File(appContext.applicationInfo.nativeLibraryDir, "libusque.so")
+        if (!binary.exists()) throw IllegalStateException("هسته MASQUE پیدا نشد")
+        return binary
+    }
+
+    private fun ensureMasqueConfig(deadline: Long, gen: Int): File {
+        val config = File(appContext.filesDir, "usque.json")
+        if (config.exists() && config.length() > 0) return config
+        LogStore.log("warp", "Registering MASQUE account")
+        val process = ProcessBuilder(
+            masqueBinary().absolutePath, "-c", config.absolutePath,
+            "register", "--accept-tos", "-n", "ALKANG"
+        ).redirectErrorStream(true).start()
+        val output = StringBuilder()
+        val reader = Thread {
+            runCatching {
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    synchronized(output) { output.append(line).append('\n') }
+                }
+            }
+        }
+        reader.isDaemon = true
+        reader.start()
+        val limit = minOf(deadline, System.currentTimeMillis() + 30_000)
+        while (process.isAlive && System.currentTimeMillis() < limit) {
+            checkAttempt(gen, deadline)
+            Thread.sleep(300)
+        }
+        if (process.isAlive) {
+            process.destroyForcibly()
+            throw IllegalStateException("ثبت WARP MASQUE در مهلت مقرر تمام نشد")
+        }
+        reader.join(1_000)
+        if (!config.exists() || config.length() == 0L) {
+            val tail = synchronized(output) { output.toString() }.takeLast(200)
+            throw IllegalStateException("ثبت WARP MASQUE ناموفق بود: $tail")
+        }
+        runCatching { config.setReadable(false, false) }
+        runCatching { config.setReadable(true, true) }
+        LogStore.log("warp", "MASQUE account registered")
+        return config
+    }
+
+    private fun startMasqueProcess(
+        config: File,
+        endpointIp: String?,
+        http2: Boolean,
+        sni: String?,
+        settings: AppSettings
+    ) {
+        stopMasqueProcess()
+        val runConfig = if (endpointIp == null) {
+            config
+        } else {
+            val copy = File(appContext.cacheDir, "usque-run.json")
+            val json = org.json.JSONObject(config.readText())
+            if (endpointIp.contains(':')) {
+                json.put("endpoint_v6", endpointIp)
+                json.put("endpoint_h2_v6", endpointIp)
+            } else {
+                json.put("endpoint_v4", endpointIp)
+                json.put("endpoint_h2_v4", endpointIp)
+            }
+            copy.writeText(json.toString())
+            copy
+        }
+        val command = mutableListOf(
+            masqueBinary().absolutePath, "-c", runConfig.absolutePath,
+            "socks", "-b", "127.0.0.1", "-p", MASQUE_SOCKS_PORT.toString(),
+            "--always-reconnect"
+        )
+        settings.tunnelDnsServers().forEach { command += listOf("-d", it) }
+        if (http2) command += "--http2"
+        if (endpointIp != null && endpointIp.contains(':')) command += "-6"
+        if (!sni.isNullOrBlank()) command += listOf("-s", sni)
+        val process = try {
+            ProcessBuilder(command).redirectErrorStream(true).start()
+        } catch (e: Exception) {
+            throw IllegalStateException("هسته MASQUE اجرا نشد: ${e.message}")
+        }
+        masqueProcess = process
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    if (line.isNotBlank()) LogStore.log("warp", "masque: ${line.take(200)}")
+                }
+            }
+        }
+        val limit = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < limit) {
+            if (!process.isAlive) {
+                throw IllegalStateException("هسته MASQUE بسته شد (کد ${process.exitValue()})")
+            }
+            val open = runCatching {
+                Socket().use {
+                    it.connect(InetSocketAddress("127.0.0.1", MASQUE_SOCKS_PORT), 1000)
+                }
+                true
+            }.getOrDefault(false)
+            if (open) return
+            Thread.sleep(300)
+        }
+        throw IllegalStateException("پورت SOCKS هسته MASQUE باز نشد")
+    }
+
+    private fun stopMasqueProcess() {
+        val process = masqueProcess
+        masqueProcess = null
+        if (process != null) {
+            runCatching { process.destroy() }
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                        process.destroyForcibly()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun teardownMasque() {
+        SocksTun.stop(appContext)
+        stopMasqueProcess()
+        masqueActive = false
+    }
+
     private fun shortError(e: Exception): String {
         val raw = e.message.orEmpty()
         return when {
@@ -133,13 +366,15 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
         LogStore.log("warp", if (wasConnecting) "Connect cancel requested" else "Disconnect requested")
-        withContext(Dispatchers.IO) { teardown() }
+        withContext(Dispatchers.IO) { teardown(); teardownMasque() }
         AlkaVpnService.stop(appContext)
         _state.value = EngineState.Disconnected
         LogStore.log("warp", "Disconnected")
     }
 
-    fun isCoreRunning(): Boolean = runCatching { controller?.isRunning == true }.getOrDefault(false)
+    fun isCoreRunning(): Boolean =
+        runCatching { controller?.isRunning == true }.getOrDefault(false) ||
+            masqueProcess?.isAlive == true
 
     suspend fun healthCheck(): Boolean {
         if (!isCoreRunning()) return false
@@ -154,6 +389,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     suspend fun createNewAccount(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val old = store.load()
+            runCatching { File(appContext.filesDir, "usque.json").delete() }
             val created = WarpApi.register()
             store.save(created)
             if (old != null) WarpApi.deleteAccount(old)
@@ -165,6 +401,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         runCatching {
             store.load()?.let { WarpApi.deleteAccount(it) }
             store.clear()
+            runCatching { File(appContext.filesDir, "usque.json").delete() }
             LogStore.log("warp", "WARP account deleted")
         }
     }
@@ -341,5 +578,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     companion object {
         const val CONNECT_TIMEOUT_MS = 60_000L
         const val VERIFY_MS = 15_000L
+        const val MASQUE_SOCKS_PORT = 10811
+        const val MASQUE_TIMEOUT_MS = 90_000L
     }
 }

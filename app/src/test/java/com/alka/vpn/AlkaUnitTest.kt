@@ -10,6 +10,7 @@ import com.alka.vpn.engine.X25519
 import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.engine.TorBridges
+import com.alka.vpn.engine.CdnLists
 import com.alka.vpn.engine.TorConnectMode
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.DnsMode
@@ -921,6 +922,56 @@ class AlkaUnitTest {
             TorBridges.parseManual("obfs4 1.2.3.4:443 " + "D".repeat(40)).errorFa != null
         )
         assertTrue(TorBridges.plan(TorConnectMode.MANUAL, "").isEmpty())
+    }
+
+@Test
+    fun torCmethod_parseManagedTransportLine() {
+        assertEquals(
+            "obfs4" to 43210,
+            TorBridges.parseCmethod("CMETHOD obfs4 socks5 127.0.0.1:43210")
+        )
+        assertEquals(
+            "snowflake" to 1080,
+            TorBridges.parseCmethod("CMETHOD snowflake socks5 127.0.0.1:1080")
+        )
+        assertEquals(null, TorBridges.parseCmethod("CMETHODS DONE"))
+        assertEquals(null, TorBridges.parseCmethod("CMETHOD obfs4 socks5 127.0.0.1:0"))
+        assertEquals(null, TorBridges.parseCmethod("VERSION 1"))
+    }
+
+@Test
+    fun cdnLists_parseIpsCidrAndDomains() {
+        val ips = CdnLists.parseIps("162.159.192.1\n188.114.96.0/30, 1.1.1.1")
+        assertEquals(null, ips.errorFa)
+        assertEquals(
+            listOf("162.159.192.1", "188.114.96.0", "188.114.96.1",
+                "188.114.96.2", "188.114.96.3", "1.1.1.1"),
+            ips.values
+        )
+        assertTrue(CdnLists.parseIps("999.1.1.1").errorFa != null)
+        assertTrue(CdnLists.parseIps("10.0.0.0/33").errorFa != null)
+        val domains = CdnLists.parseDomains("CDN.Example.com\nfront.test.org")
+        assertEquals(null, domains.errorFa)
+        assertEquals(listOf("cdn.example.com", "front.test.org"), domains.values)
+        assertTrue(CdnLists.parseDomains("not a domain").errorFa != null)
+        assertTrue(CdnLists.parseDomains("-bad.example.com").errorFa != null)
+    }
+
+    @Test
+    fun cdnLists_applyFrontsAndWarpEndpoints() {
+        val lines = CdnLists.applyFronts(
+            TorBridges.builtinSnowflake + TorBridges.builtinObfs4.take(1),
+            listOf("cdn.example.com", "front.test.org")
+        )
+        assertTrue(lines[0].contains("fronts=cdn.example.com,front.test.org"))
+        assertTrue(!lines.last().contains("fronts="))
+        val endpoints = CdnLists.warpEndpoints(
+            listOf("162.159.192.1"),
+            listOf("engage.cloudflareclient.com:2408", "engage.cloudflareclient.com:500")
+        )
+        assertEquals("162.159.192.1:2408", endpoints[0])
+        assertEquals("162.159.192.1:500", endpoints[1])
+        assertEquals(4, endpoints.size)
     }
 
     @Test

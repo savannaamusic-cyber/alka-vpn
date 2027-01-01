@@ -24,6 +24,8 @@ import com.alka.vpn.monitor.NetworkMonitor
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.EffectiveEngine
 import com.alka.vpn.settings.EngineMode
+import com.alka.vpn.engine.TorConnectMode
+import com.alka.vpn.settings.WarpMode
 import com.alka.vpn.settings.EngineResolver
 import com.alka.vpn.settings.SettingsRepository
 import com.alka.vpn.xray.LinkParser
@@ -86,6 +88,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _torMethod = MutableStateFlow<String?>(null)
     val torMethod: StateFlow<String?> = _torMethod.asStateFlow()
+
+    private val _combinedStep = MutableStateFlow<String?>(null)
+    val combinedStep: StateFlow<String?> = _combinedStep.asStateFlow()
+    private var combinedJob: Job? = null
     val logs: StateFlow<List<String>> = LogStore.entries
 
     private val _errorMessage = MutableStateFlow<String?>(null)
@@ -181,7 +187,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             engineState.collect { state ->
                 when (state) {
                     is EngineState.Error -> {
-                        _errorMessage.value = state.reason
+                        if (combinedJob?.isActive != true) {
+                            _errorMessage.value = state.reason
+                        }
                         stopStats(); stopWatchdog()
                     }
                     is EngineState.Connected -> { startStats(state.sinceEpochMs); startWatchdog() }
@@ -379,6 +387,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun manualDisconnect() {
         wantConnected = false
+        combinedJob?.cancel()
+        combinedJob = null
+        _combinedStep.value = null
         reconnectJob?.cancel()
         reconnectJob = null
         stopWatchdog()
@@ -387,6 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { torEngine.disconnect() }
             runCatching { warpEngine.disconnect() }
             runCatching { dpiEngine.disconnect() }
+            _combinedStep.value = null
             _engineState.value = EngineState.Disconnected
         }
     }
@@ -405,8 +417,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _speedMbps.value = null
                 _errorMessage.value = null
                 refreshEffectiveEngine()
-                viewModelScope.launch { engine.connect(settings.value) }
+                if (settings.value.combinedMode) {
+                    combinedJob = viewModelScope.launch { connectCombined() }
+                } else {
+                    viewModelScope.launch { engine.connect(settings.value) }
+                }
             }
+        }
+    }
+
+
+    private data class CombinedStep(
+        val label: String,
+        val effective: EffectiveEngine,
+        val settings: AppSettings
+    )
+
+    private suspend fun connectCombined() {
+        val base = settings.value
+        val steps = listOf(
+            CombinedStep("DPI", EffectiveEngine.DPI, base),
+            CombinedStep(
+                "WARP MASQUE", EffectiveEngine.WARP,
+                base.copy(warpMode = WarpMode.MASQUE)
+            ),
+            CombinedStep(
+                "WARP WireGuard", EffectiveEngine.WARP,
+                base.copy(warpMode = WarpMode.WIREGUARD)
+            ),
+            CombinedStep(
+                "Tor CDN/پل", EffectiveEngine.TOR,
+                base.copy(torConnectMode = TorConnectMode.AUTO_CDN)
+            )
+        )
+        for ((index, step) in steps.withIndex()) {
+            if (!wantConnected) return
+            _combinedStep.value = step.label
+            _effectiveEngine.value = step.effective
+            _engineState.value = EngineState.Connecting
+            LogStore.log("app", "Combined attempt ${index + 1}/${steps.size}: ${step.label}")
+            runCatching { engine.connect(step.settings) }
+            if (!wantConnected) return
+            if (engine.state.value is EngineState.Connected) {
+                _engineState.value = engine.state.value
+                LogStore.log("app", "Combined connected via ${step.label}")
+                return
+            }
+            runCatching { engine.disconnect() }
+            _errorMessage.value = null
+            if (index < steps.lastIndex) delay(600)
+        }
+        _combinedStep.value = null
+        if (wantConnected) {
+            wantConnected = false
+            _engineState.value = EngineState.Disconnected
+            _errorMessage.value =
+                "حالت ترکیبی همه مسیرها رو امتحان کرد (DPI، WARP MASQUE، " +
+                    "WARP WireGuard و Tor CDN/پل) ولی هیچ‌کدوم وصل نشد. " +
+                    "اینترنت رو چک کن یا کانفیگ V2Ray اضافه کن."
         }
     }
 

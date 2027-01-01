@@ -52,6 +52,8 @@ import com.alka.vpn.engine.DpiPreset
 import com.alka.vpn.engine.TorBridges
 import com.alka.vpn.engine.TorConnectMode
 import com.alka.vpn.settings.EngineMode
+import com.alka.vpn.settings.WarpMode
+import com.alka.vpn.engine.CdnLists
 
 @Composable
 fun AppSettingsScreen(
@@ -143,6 +145,11 @@ fun AppSettingsScreen(
                     "سریع و بدون اشتراک؛ آی‌پی عوض می‌شه و خروجی از شبکه کلادفلره",
                     settings.engineMode == EngineMode.WARP
                 ) { vm.setEngineMode(EngineMode.WARP) }
+                SettingSwitchRow(
+                    "حالت ترکیبی خودکار",
+                    "به ترتیب DPI، بعد WARP MASQUE، بعد WARP WireGuard و بعد Tor CDN/پل رو امتحان می‌کنه تا یکی واقعاً وصل بشه",
+                    settings.combinedMode
+                ) { v -> vm.settingsRepo.update { it.copy(combinedMode = v) } }
                 EngineOptionRow(
                     "DPI (دورزدن فیلتر)",
                     "بدون سرور و خیلی سریع؛ آی‌پی عوض نمی‌شه، فقط فیلتر DPI دور زده می‌شه",
@@ -232,6 +239,18 @@ fun AppSettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
+                WarpMode.entries.forEach { mode ->
+                    EngineOptionRow(
+                        "WARP ${mode.labelFa}",
+                        if (mode == WarpMode.MASQUE) {
+                            "روش جدید کلادفلر روی QUIC/HTTP3؛ شبیه ترافیک وب دیده می‌شه"
+                        } else {
+                            "روش کلاسیک WARP روی WireGuard"
+                        },
+                        settings.warpMode == mode
+                    ) { vm.settingsRepo.update { it.copy(warpMode = mode) } }
+                }
+                Spacer(Modifier.height(8.dp))
                 Text(
                     if (warpAccount != null) "حساب WARP ساخته شده ✅"
                     else "هنوز حسابی ساخته نشده؛ اولین اتصال خودش می‌سازه.",
@@ -251,6 +270,97 @@ fun AppSettingsScreen(
                         Button(onClick = { vm.deleteWarpAccount() }, enabled = !warpBusy) {
                             Text("حذف حساب", fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+        }
+
+
+        SectionTitle("CDN — خودکار / دستی")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    "خودکار یعنی لیست داخلی برنامه. دستی یعنی آی‌پی و دامنه خودت رو وارد کنی: " +
+                        "آی‌پی‌ها به‌عنوان نقطه اتصال جایگزین WARP (MASQUE و WireGuard) به ترتیب " +
+                        "امتحان می‌شن و دامنه‌ها به‌عنوان front دامنه Snowflake استفاده می‌شن. " +
+                        "روی obfs4 و کانفیگ‌های V2Ray اعمال نمی‌شه، چون اونجا معنای فنی نداره.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                EngineOptionRow(
+                    "خودکار (پیش‌فرض)",
+                    "لیست داخلی؛ بدون نیاز به واردکردن چیزی",
+                    !settings.cdnManual
+                ) { vm.settingsRepo.update { it.copy(cdnManual = false) } }
+                EngineOptionRow(
+                    "دستی",
+                    "لیست آی‌پی لبه CDN و دامنه/SNI خودت",
+                    settings.cdnManual
+                ) { vm.settingsRepo.update { it.copy(cdnManual = true) } }
+                if (settings.cdnManual) {
+                    var ipDraft by remember(settings.cdnIps) {
+                        mutableStateOf(settings.cdnIps)
+                    }
+                    var domainDraft by remember(settings.cdnDomains) {
+                        mutableStateOf(settings.cdnDomains)
+                    }
+                    var cdnMessage by remember { mutableStateOf<String?>(null) }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = ipDraft,
+                        onValueChange = { ipDraft = it },
+                        label = { Text("آی‌پی‌های لبه CDN (هر خط یکی، CIDR هم می‌شه)") },
+                        placeholder = { Text("162.159.192.1\n188.114.96.0/24") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = domainDraft,
+                        onValueChange = { domainDraft = it },
+                        label = { Text("دامنه‌های front / SNI (هر خط یکی)") },
+                        placeholder = { Text("cdn.example.com") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        Button(onClick = {
+                            val ips = CdnLists.parseIps(ipDraft)
+                            val domains = CdnLists.parseDomains(domainDraft)
+                            cdnMessage = when {
+                                ips.errorFa != null -> ips.errorFa
+                                domains.errorFa != null -> domains.errorFa
+                                else -> {
+                                    vm.settingsRepo.update {
+                                        it.copy(cdnIps = ipDraft, cdnDomains = domainDraft)
+                                    }
+                                    "${ips.values.size} آی‌پی و ${domains.values.size} دامنه ذخیره شد ✅"
+                                }
+                            }
+                        }) {
+                            Text("ذخیره لیست CDN", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Button(onClick = {
+                            ipDraft = ""
+                            domainDraft = ""
+                            vm.settingsRepo.update {
+                                it.copy(cdnManual = false, cdnIps = "", cdnDomains = "")
+                            }
+                            cdnMessage = "پاک شد و برگشت به حالت خودکار."
+                        }) {
+                            Text("پاک‌کردن", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    cdnMessage?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -345,7 +455,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.6.0 · موتورها و مجوزها", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.7.0 · موتورها و مجوزها", onOpenAbout)
 
         Spacer(Modifier.height(24.dp))
     }
@@ -439,7 +549,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.6.0",
+            "نسخه 3.7.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -463,8 +573,8 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
                     "• Cloudflare WARP: رایگان و سریع؛ حساب روی گوشی ساخته می‌شه.\n" +
                     "• DPI: دورزدن فیلتر روی خود گوشی، بدون تغییر آی‌پی.\n\n" +
                     "هسته Xray: ${vm.xrayCoreVersion().ifBlank { "—" }}\n\n" +
-                    "مجوزها: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · IPtProxy (MIT) · " +
-                    "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
+                    "مجوزها: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · lyrebird + Snowflake (BSD) · " +
+                    "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · usque (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

@@ -189,6 +189,14 @@ object TorBridges {
         return host.isNotBlank() && !host.contains(' ')
     }
 
+    fun parseCmethod(line: String): Pair<String, Int>? {
+        val parts = line.trim().split(Regex("\\s+"))
+        if (parts.size < 4 || parts[0] != "CMETHOD" || parts[2] != "socks5") return null
+        val port = parts[3].substringAfterLast(':').toIntOrNull() ?: return null
+        if (port !in 1..65535) return null
+        return parts[1] to port
+    }
+
     fun snowflakeParam(lines: List<String>, key: String): String {
         val line = lines.firstOrNull { transportOf(it) == "snowflake" } ?: return ""
         return line.split(Regex("\\s+"))

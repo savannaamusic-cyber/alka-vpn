@@ -1,11 +1,22 @@
-# ALKANG 3.6.0
+# ALKANG 3.7.0
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
 themes, and four real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 15), so v3.6.0 installs as
-an update over v3.5.0 and keeps profiles/settings.
+applicationId stays `com.alka.vpn` (versionCode 16), so v3.7.0 installs as
+an update over earlier versions and keeps profiles/settings.
+
+**3.7.0:** WARP now has two real modes: MASQUE (usque, MIT, compiled
+in CI from pinned source, separate on-device account, local SOCKS5
+behind tun2socks, QUIC with HTTP/2 fallback, connected only after
+trace confirms warp=on) and WireGuard. Combined auto mode tries
+DPI, then WARP MASQUE, then WARP WireGuard, then Tor CDN/bridges
+until one really connects. CDN settings: automatic built-in lists
+or manual edge IP/CIDR and front-domain lists; manual IPs are tried
+as WARP endpoints and manual domains are used as Snowflake fronts
+and MASQUE SNI. New navy home with a glowing power button, real
+timer and traffic cards, engine pills and a floating bottom bar.
 
 **3.6.0:** Cloudflare WARP and ByeDPI engines in Settings, next to
 V2Ray and Tor. WARP registers its own free account on the device
@@ -27,7 +38,8 @@ DPI filtering, so it is fast but cannot open IP-blocked services.
 then obfs4; or direct / Snowflake / obfs4 / manual bridge lines). Built-in
 Snowflake and obfs4 bridges come from the Tor Project
 (bridges.torproject.org/moat/circumvention/builtin); pluggable transports
-run via IPtProxy (lyrebird + snowflake). Bridges help when direct Tor is
+run as standalone lyrebird (obfs4) and Snowflake client
+binaries compiled in CI from pinned Tor Project sources. Bridges help when direct Tor is
 blocked; they do not make Tor faster.
 
 **3.2:** full v2rayNG tools menu in the configs section (restart

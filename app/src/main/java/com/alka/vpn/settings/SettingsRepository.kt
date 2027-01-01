@@ -15,6 +15,11 @@ enum class EngineMode { AUTO, TOR, XRAY, WARP, DPI }
 
 enum class EffectiveEngine { TOR, XRAY, WARP, DPI }
 
+enum class WarpMode(val labelFa: String) {
+    MASQUE("MASQUE"),
+    WIREGUARD("WireGuard")
+}
+
 object EngineResolver {
     fun resolve(mode: EngineMode, hasSelectedProfile: Boolean): EffectiveEngine = when (mode) {
         EngineMode.TOR -> EffectiveEngine.TOR
@@ -68,7 +73,12 @@ data class AppSettings(
     val routingBlockDomains: String = "",
     val torConnectMode: TorConnectMode = TorConnectMode.AUTO_CDN,
     val torManualBridges: String = "",
-    val dpiPreset: DpiPreset = DpiPreset.AUTO
+    val dpiPreset: DpiPreset = DpiPreset.AUTO,
+    val warpMode: WarpMode = WarpMode.MASQUE,
+    val combinedMode: Boolean = false,
+    val cdnManual: Boolean = false,
+    val cdnIps: String = "",
+    val cdnDomains: String = ""
 ) {
 
     fun tunnelDnsServers(): List<String> = when (dnsMode) {
@@ -145,7 +155,14 @@ class SettingsRepository(context: Context) {
             torManualBridges = prefs.getString("torManualBridges", "") ?: "",
             dpiPreset = runCatching {
                 DpiPreset.valueOf(prefs.getString("dpiPreset", "AUTO")!!)
-            }.getOrDefault(DpiPreset.AUTO)
+            }.getOrDefault(DpiPreset.AUTO),
+            warpMode = runCatching {
+                WarpMode.valueOf(prefs.getString("warpMode", "MASQUE")!!)
+            }.getOrDefault(WarpMode.MASQUE),
+            combinedMode = prefs.getBoolean("combinedMode", false),
+            cdnManual = prefs.getBoolean("cdnManual", false),
+            cdnIps = prefs.getString("cdnIps", "") ?: "",
+            cdnDomains = prefs.getString("cdnDomains", "") ?: ""
         )
     }
 
@@ -184,6 +201,11 @@ class SettingsRepository(context: Context) {
             .putString("torConnectMode", next.torConnectMode.name)
             .putString("torManualBridges", next.torManualBridges)
             .putString("dpiPreset", next.dpiPreset.name)
+            .putString("warpMode", next.warpMode.name)
+            .putBoolean("combinedMode", next.combinedMode)
+            .putBoolean("cdnManual", next.cdnManual)
+            .putString("cdnIps", next.cdnIps)
+            .putString("cdnDomains", next.cdnDomains)
             .apply()
     }
 

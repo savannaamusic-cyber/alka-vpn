@@ -16,6 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding as layoutPadding
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,7 +49,7 @@ import androidx.core.content.ContextCompat
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.engine.EngineState
 
-enum class Destination { HOME, CONFIGS, SETTINGS, DNS, ADVANCED, SPLIT, DIAGNOSTICS, LOGS, ABOUT }
+enum class Destination { HOME, CONFIGS, SETTINGS, MORE, DNS, ADVANCED, SPLIT, DIAGNOSTICS, LOGS, ABOUT }
 
 @Composable
 fun AlkaApp(vm: MainViewModel) {
@@ -130,42 +134,57 @@ private fun AlkaAppContent(vm: MainViewModel) {
     val selectedTab = when (destination) {
         Destination.HOME -> Destination.HOME
         Destination.CONFIGS -> Destination.CONFIGS
-        else -> Destination.SETTINGS
+        Destination.SETTINGS -> Destination.SETTINGS
+        else -> Destination.MORE
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.systemBars,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                val itemColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                NavigationBarItem(
-                    selected = selectedTab == Destination.HOME,
-                    onClick = { buzz(); destination = Destination.HOME },
-                    icon = { Icon(Icons.Filled.Home, contentDescription = "خانه") },
-                    label = { Text("خانه") },
-                    colors = itemColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == Destination.CONFIGS,
-                    onClick = { buzz(); destination = Destination.CONFIGS },
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "کانفیگ‌ها") },
-                    label = { Text("کانفیگ‌ها") },
-                    colors = itemColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == Destination.SETTINGS,
-                    onClick = { buzz(); destination = Destination.SETTINGS },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = "تنظیمات") },
-                    label = { Text("تنظیمات") },
-                    colors = itemColors
-                )
+            Box(
+                Modifier
+                    .layoutPadding(horizontal = 16.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    val itemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == Destination.HOME,
+                        onClick = { buzz(); destination = Destination.HOME },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = "خانه") },
+                        label = { Text("خانه") },
+                        colors = itemColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == Destination.CONFIGS,
+                        onClick = { buzz(); destination = Destination.CONFIGS },
+                        icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "کانفیگ‌ها") },
+                        label = { Text("کانفیگ‌ها") },
+                        colors = itemColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == Destination.SETTINGS,
+                        onClick = { buzz(); destination = Destination.SETTINGS },
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = "تنظیمات") },
+                        label = { Text("تنظیمات") },
+                        colors = itemColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == Destination.MORE,
+                        onClick = { buzz(); destination = Destination.MORE },
+                        icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = "بیشتر") },
+                        label = { Text("بیشتر") },
+                        colors = itemColors
+                    )
+                }
             }
         }
     ) { padding ->
@@ -188,7 +207,16 @@ private fun AlkaAppContent(vm: MainViewModel) {
                     onOpenAdvanced = { destination = Destination.ADVANCED },
                     onOpenAbout = { destination = Destination.ABOUT }
                 )
-                Destination.DNS -> DnsScreen(vm) { destination = Destination.SETTINGS }
+                Destination.MORE -> MoreScreen(
+                    onOpenSplit = { destination = Destination.SPLIT },
+                    onOpenSettings = { destination = Destination.SETTINGS },
+                    onOpenPrivacy = { destination = Destination.ADVANCED },
+                    onOpenDns = { destination = Destination.DNS },
+                    onOpenDiagnostics = { destination = Destination.DIAGNOSTICS },
+                    onOpenLogs = { destination = Destination.LOGS },
+                    onOpenAbout = { destination = Destination.ABOUT }
+                )
+                Destination.DNS -> DnsScreen(vm) { destination = Destination.MORE }
                 Destination.ADVANCED -> AdvancedScreen(
                     vm = vm,
                     onBack = { destination = Destination.SETTINGS },
@@ -197,10 +225,10 @@ private fun AlkaAppContent(vm: MainViewModel) {
                     onOpenLogs = { destination = Destination.LOGS },
                     onRequestVpnPermission = { requestPermissionOnly() }
                 )
-                Destination.SPLIT -> SplitTunnelingScreen(vm) { destination = Destination.ADVANCED }
+                Destination.SPLIT -> SplitTunnelingScreen(vm) { destination = Destination.MORE }
                 Destination.DIAGNOSTICS -> DiagnosticsScreen(vm) { destination = Destination.ADVANCED }
                 Destination.LOGS -> LogsScreen(vm) { destination = Destination.ADVANCED }
-                Destination.ABOUT -> AboutScreen(vm) { destination = Destination.SETTINGS }
+                Destination.ABOUT -> AboutScreen(vm) { destination = Destination.MORE }
             }
         }
     }

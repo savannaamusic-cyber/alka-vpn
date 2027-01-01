@@ -12,8 +12,8 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "3.6.0"
+        versionCode = 16
+        versionName = "3.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     }
@@ -88,7 +88,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
 
     implementation("org.torproject:arti-mobile:1.7.0.1")
-    implementation("com.netzarchitekten:IPtProxy:5.11.0")
 
     implementation(files("libs/libv2ray.aar"))
     implementation("androidx.activity:activity-compose:1.9.2")

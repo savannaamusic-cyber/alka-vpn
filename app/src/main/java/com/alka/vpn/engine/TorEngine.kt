@@ -1,8 +1,5 @@
 package com.alka.vpn.engine
 
-import IPtProxy.Controller
-import IPtProxy.IPtProxy
-import IPtProxy.OnTransportEvents
 import android.content.Context
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.settings.AppSettings
@@ -37,8 +34,7 @@ class TorEngine(context: Context) : VpnEngine {
     @Volatile private var arti: ArtiProxy? = null
     @Volatile private var tunRunning = false
     @Volatile private var generation = 0
-    @Volatile private var ptController: Controller? = null
-    @Volatile private var runningTransports: Set<String> = emptySet()
+    @Volatile private var ptProcesses: List<Process> = emptyList()
 
     override fun isConfigured(): Boolean = true
 
@@ -46,7 +42,13 @@ class TorEngine(context: Context) : VpnEngine {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         val gen = ++generation
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
+        val cdnDomains = if (settings.cdnManual) {
+            CdnLists.parseDomains(settings.cdnDomains).values
+        } else {
+            emptyList()
+        }
         val attempts = TorBridges.plan(settings.torConnectMode, settings.torManualBridges)
+            .map { it.copy(bridgeLines = CdnLists.applyFronts(it.bridgeLines, cdnDomains)) }
         if (attempts.isEmpty()) {
             val error = TorBridges.parseManual(settings.torManualBridges).errorFa
                 ?: "خط پل دستی وارد نشده."
@@ -81,7 +83,7 @@ class TorEngine(context: Context) : VpnEngine {
                     val deadline = System.currentTimeMillis() + attempt.timeoutMs
                     try {
                         stopArtiAndTransports()
-                        startAttempt(attempt)
+                        startAttempt(attempt, deadline, gen)
                         waitForSocksPort(deadline, gen)
                         val exit = waitForTorBootstrap(deadline, gen)
                         checkAttempt(gen, deadline)
@@ -209,61 +211,64 @@ class TorEngine(context: Context) : VpnEngine {
         )
     }
 
-    private fun ptController(): Controller {
-        ptController?.let { return it }
-        val stateDir = File(appContext.cacheDir, "iptproxy").apply { mkdirs() }
-        val controller = Controller(
-            stateDir.absolutePath, true, false, "INFO",
-            object : OnTransportEvents {
-                override fun connected(name: String?) {
-                    LogStore.log("tor", "Transport $name connected")
-                }
-
-                override fun error(name: String?, error: Exception?) {
-                    LogStore.log("tor", "Transport $name error: ${error?.message}")
-                }
-
-                override fun stopped(name: String?, error: Exception?) {
-                    LogStore.log("tor", "Transport $name stopped")
+    private fun startTransport(name: String, binaryName: String, deadline: Long, gen: Int): Int {
+        val binary = File(appContext.applicationInfo.nativeLibraryDir, binaryName)
+        if (!binary.exists()) throw IllegalStateException("$name transport binary missing")
+        val stateDir = File(appContext.cacheDir, "pt/$name").apply { mkdirs() }
+        val builder = ProcessBuilder(binary.absolutePath)
+        builder.environment()["TOR_PT_MANAGED_TRANSPORT_VER"] = "1"
+        builder.environment()["TOR_PT_STATE_LOCATION"] = stateDir.absolutePath
+        builder.environment()["TOR_PT_CLIENT_TRANSPORTS"] = name
+        builder.environment()["TOR_PT_EXIT_ON_STDIN_CLOSE"] = "1"
+        val process = try {
+            builder.start()
+        } catch (e: Exception) {
+            throw IllegalStateException("$name transport failed to start: ${e.message}")
+        }
+        ptProcesses = ptProcesses + process
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                process.errorStream.bufferedReader().forEachLine { line ->
+                    if (line.isNotBlank()) LogStore.log("tor", "$name: ${line.take(200)}")
                 }
             }
-        )
-        ptController = controller
-        return controller
+        }
+        val lines = java.util.concurrent.LinkedBlockingQueue<String>()
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                process.inputStream.bufferedReader().forEachLine { lines.put(it) }
+            }
+            lines.put("")
+        }
+        val limit = minOf(deadline, System.currentTimeMillis() + 20_000)
+        while (System.currentTimeMillis() < limit) {
+            if (gen != generation) throw ConnectCancelled()
+            if (!process.isAlive) {
+                throw IllegalStateException("$name transport exited (${process.exitValue()})")
+            }
+            val line = lines.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+            if (line.isBlank()) break
+            LogStore.log("tor", "$name: ${line.take(200)}")
+            if (line.startsWith("ENV-ERROR") || line.startsWith("CMETHOD-ERROR")) {
+                throw IllegalStateException("$name transport error: ${line.take(160)}")
+            }
+            val parsed = TorBridges.parseCmethod(line)
+            if (parsed != null && parsed.first == name) return parsed.second
+            if (line.trim() == "CMETHODS DONE") break
+        }
+        throw IllegalStateException("$name transport did not report a SOCKS port")
     }
 
-    private fun startAttempt(attempt: TorAttempt) {
+    private fun startAttempt(attempt: TorAttempt, deadline: Long, gen: Int) {
         var obfs4Port: Int? = null
         var snowflakePort: Int? = null
+        if (attempt.needsSnowflake) {
+            snowflakePort = startTransport("snowflake", "libsnowflake.so", deadline, gen)
+        }
+        if (attempt.needsObfs4) {
+            obfs4Port = startTransport("obfs4", "liblyrebird.so", deadline, gen)
+        }
         if (attempt.needsSnowflake || attempt.needsObfs4) {
-            val controller = ptController()
-            val started = mutableSetOf<String>()
-            if (attempt.needsSnowflake) {
-                controller.snowflakeIceServers =
-                    TorBridges.snowflakeParam(attempt.bridgeLines, "ice")
-                controller.snowflakeBrokerUrl =
-                    TorBridges.snowflakeParam(attempt.bridgeLines, "url")
-                controller.snowflakeFrontDomains =
-                    TorBridges.snowflakeParam(attempt.bridgeLines, "fronts")
-                controller.snowflakeAmpCacheUrl = ""
-                controller.snowflakeSqsUrl = ""
-                controller.snowflakeSqsCreds = ""
-                controller.start(IPtProxy.Snowflake, null)
-                started += IPtProxy.Snowflake
-                snowflakePort = controller.port(IPtProxy.Snowflake).toInt()
-                if (snowflakePort !in 1..65535) {
-                    throw IllegalStateException("snowflake transport port invalid")
-                }
-            }
-            if (attempt.needsObfs4) {
-                controller.start(IPtProxy.Obfs4, null)
-                started += IPtProxy.Obfs4
-                obfs4Port = controller.port(IPtProxy.Obfs4).toInt()
-                if (obfs4Port !in 1..65535) {
-                    throw IllegalStateException("obfs4 transport port invalid")
-                }
-            }
-            runningTransports = started
             LogStore.log(
                 "tor",
                 "Transports up: snowflakePort=$snowflakePort obfs4Port=$obfs4Port"
@@ -294,13 +299,19 @@ class TorEngine(context: Context) : VpnEngine {
     private fun stopArtiAndTransports() {
         runCatching { arti?.stop() }
         arti = null
-        val controller = ptController
-        if (controller != null) {
-            for (name in runningTransports) {
-                runCatching { controller.stop(name) }
+        val processes = ptProcesses
+        ptProcesses = emptyList()
+        for (process in processes) {
+            runCatching { process.outputStream.close() }
+            runCatching { process.destroy() }
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                        process.destroyForcibly()
+                    }
+                }
             }
         }
-        runningTransports = emptySet()
     }
 
     private suspend fun waitForSocksPort(deadline: Long, gen: Int) {
