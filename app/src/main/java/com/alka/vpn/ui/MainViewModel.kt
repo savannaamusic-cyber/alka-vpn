@@ -148,7 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 4.7.2 started")
+        LogStore.log("app", "ALKANG 4.7.3 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -1001,8 +1001,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    class SharedEngines(app: Application) {
+        val profileStore = ProfileStore(app)
+        val torEngine = TorEngine(app)
+        val xrayEngine = XrayEngine(app, profileStore)
+        val warpStore = WarpStore(app)
+        val warpEngine = WarpEngine(app, warpStore)
+        val dpiEngine = DpiEngine(app)
+    }
+
     companion object {
         const val MAX_RECONNECT_ATTEMPTS = 5
+
+        @Volatile
+        private var shared: SharedEngines? = null
+
+        fun obtainSharedEngines(app: Application): SharedEngines =
+            shared ?: synchronized(this) {
+                shared ?: SharedEngines(app).also { shared = it }
+            }
     }
 
     private fun stopStats() {
@@ -1094,22 +1111,4 @@ object BackupCodec {
         return ParsedBackup(links, subscriptions, settings)
     }
 
-    class SharedEngines(app: Application) {
-        val profileStore = ProfileStore(app)
-        val torEngine = TorEngine(app)
-        val xrayEngine = XrayEngine(app, profileStore)
-        val warpStore = WarpStore(app)
-        val warpEngine = WarpEngine(app, warpStore)
-        val dpiEngine = DpiEngine(app)
-    }
-
-    companion object {
-        @Volatile
-        private var shared: SharedEngines? = null
-
-        fun obtainSharedEngines(app: Application): SharedEngines =
-            shared ?: synchronized(this) {
-                shared ?: SharedEngines(app).also { shared = it }
-            }
-    }
 }
