@@ -32,20 +32,20 @@ object AlkaColors {
 private val darkScheme = darkColorScheme(
     primary = AlkaColors.PrimaryBright,
     onPrimary = Color(0xFF04240F),
-    primaryContainer = Color(0xFF0E2A3D),
+    primaryContainer = Color(0xFF0B3D24),
     onPrimaryContainer = Color(0xFFB9FFD6),
     secondary = AlkaColors.Primary,
     onSecondary = Color(0xFF04240F),
-    background = Color(0xFF060B1E),
+    background = Color(0xFF080B0A),
     onBackground = Color(0xFFF4FFF8),
-    surface = Color(0xFF0D1730),
+    surface = Color(0xFF111815),
     onSurface = Color(0xFFF4FFF8),
-    surfaceVariant = Color(0xFF13203F),
-    onSurfaceVariant = Color(0xFF9AA8C7),
+    surfaceVariant = Color(0xFF16211B),
+    onSurfaceVariant = Color(0xFF9DB3A6),
     error = AlkaColors.Error,
     onError = Color(0xFF2B0000),
-    outline = Color(0xFF2A3A5F),
-    outlineVariant = Color(0xFF1B2A4A)
+    outline = Color(0xFF2E4A3A),
+    outlineVariant = Color(0xFF1E3328)
 )
 
 private val lightScheme = lightColorScheme(

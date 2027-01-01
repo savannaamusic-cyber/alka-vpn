@@ -3,8 +3,6 @@ package com.alka.vpn.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,11 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,8 +80,13 @@ fun HomeScreen(
         is EngineState.Error -> "اتصال ناموفق بود"
         EngineState.Disconnected -> "وصل نیستی"
     }
-    val engineLabel = when {
+    val methodLabel = when {
         settings.combinedMode && combinedStep != null -> combinedStep!!
+        settings.combinedMode -> "ترکیبی (خودکار)"
+        settings.engineMode == EngineMode.AUTO && effective == EffectiveEngine.XRAY &&
+            selectedProfile != null ->
+            "خودکار · ${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
+        settings.engineMode == EngineMode.AUTO && autoTor -> "خودکار · Tor"
         effective == EffectiveEngine.XRAY && selectedProfile != null ->
             "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
         effective == EffectiveEngine.WARP -> "Cloudflare WARP · ${settings.warpMode.labelFa}"
@@ -121,24 +120,18 @@ fun HomeScreen(
                 contentDescription = "لوگوی ALKANG",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "ALKANG",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    "VPN سریع و رایگان",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                "ALKANG",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
+            )
             ThemeSwitch(
                 darkTheme = settings.darkTheme,
                 onToggle = { vm.setDarkTheme(it) },
@@ -146,7 +139,7 @@ fun HomeScreen(
             )
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(28.dp))
 
         Box(
             Modifier
@@ -163,14 +156,7 @@ fun HomeScreen(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            if (connected != null) formatDuration(duration) else "00:00",
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Spacer(Modifier.height(22.dp))
 
         PowerConnectButton(
             state = state,
@@ -178,162 +164,57 @@ fun HomeScreen(
             onClick = onConnectTap
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            TrafficCard(
-                title = "دانلود",
-                value = if (connected != null) formatSpeed(down) else "—",
-                icon = { Icon(Icons.Filled.ArrowDownward, contentDescription = "دانلود", tint = AlkaColors.Connected) },
-                modifier = Modifier.weight(1f)
-            )
-            TrafficCard(
-                title = "آپلود",
-                value = if (connected != null) formatSpeed(up) else "—",
-                icon = { Icon(Icons.Filled.ArrowUpward, contentDescription = "آپلود", tint = Color(0xFFFF8A00)) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            EnginePill("ترکیبی", settings.combinedMode) {
-                vm.updateSettings { it.copy(combinedMode = !it.combinedMode) }
-            }
-            EnginePill("خودکار", !settings.combinedMode && settings.engineMode == EngineMode.AUTO) {
-                vm.setEngineMode(EngineMode.AUTO)
-            }
-            EnginePill("V2Ray", !settings.combinedMode && settings.engineMode == EngineMode.XRAY) {
-                vm.setEngineMode(EngineMode.XRAY)
-            }
-            EnginePill("Tor", !settings.combinedMode && settings.engineMode == EngineMode.TOR) {
-                vm.setEngineMode(EngineMode.TOR)
-            }
-            EnginePill("WARP", !settings.combinedMode && settings.engineMode == EngineMode.WARP) {
-                vm.setEngineMode(EngineMode.WARP)
-            }
-            EnginePill("DPI", !settings.combinedMode && settings.engineMode == EngineMode.DPI) {
-                vm.setEngineMode(EngineMode.DPI)
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surface)
+        Text(
+            "روش اتصال: $methodLabel",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
                 .clickable { onOpenConfigs() }
-                .padding(16.dp)
-        ) {
-            Text(
-                "موتور / کانفیگ انتخابی",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                engineLabel,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "لوکیشن خروجی: $locationText",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+        Text(
+            "لوکیشن خروجی: $locationText",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
 
         if (connected != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "${formatDuration(duration)} · ↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
             TextButton(onClick = { vm.runSpeedTest() }, enabled = !speedTesting) {
                 if (speedTesting) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("در حال تست سرعت…", fontWeight = FontWeight.Bold)
+                    Text("در حال بررسی سرعت…", fontWeight = FontWeight.Bold)
                 } else {
                     Text(
-                        "تست سرعت" + (speedMbps?.let { " · %.1f Mbps".format(it) } ?: ""),
+                        "بررسی سرعت" + (speedMbps?.let { " · %.1f Mbps".format(it) } ?: ""),
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
-        } else if (effective == EffectiveEngine.TOR && state is EngineState.Disconnected) {
+        } else if (effective == EffectiveEngine.TOR && state is EngineState.Disconnected &&
+            selectedProfile == null
+        ) {
             TextButton(onClick = onOpenConfigs) {
                 Text("افزودن کانفیگ V2Ray", fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun TrafficCard(
-    title: String,
-    value: String,
-    icon: @Composable () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        icon()
-        Spacer(Modifier.height(6.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            title,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun EnginePill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) AlkaColors.emeraldGradient
-                else androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 18.dp, vertical = 10.dp)
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = if (selected) Color(0xFF04240F) else MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }

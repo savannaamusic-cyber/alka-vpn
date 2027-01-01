@@ -134,7 +134,7 @@ fun PowerConnectButton(
             if (lampAlpha > 0.01f || errorFlash > 0.01f) {
                 Box(
                     Modifier
-                        .size(250.dp)
+                        .size(215.dp)
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
@@ -150,9 +150,9 @@ fun PowerConnectButton(
 
             Box(
                 modifier = Modifier
-                    .size(width = 180.dp, height = 222.dp)
+                    .size(width = 150.dp, height = 186.dp)
                     .shadow(
-                        elevation = 18.dp,
+                        elevation = 22.dp,
                         shape = RoundedCornerShape(8.dp),
                         ambientColor = Color.Black,
                         spotColor = if (pressed) Color(0xFFFF1818) else Color.Black
@@ -160,7 +160,7 @@ fun PowerConnectButton(
                     .clip(RoundedCornerShape(8.dp))
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color(0xFF232328), Color(0xFF050506))
+                            colors = listOf(Color(0xFF2E2E33), Color(0xFF141416), Color(0xFF050506))
                         )
                     )
                     .border(2.dp, Color.Black, RoundedCornerShape(8.dp))
@@ -177,14 +177,14 @@ fun PowerConnectButton(
                         role = Role.Button
                         contentDescription = label
                     }
-                    .padding(19.dp)
+                    .padding(15.dp)
             ) {
                 Box(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             this.rotationX = rotationX
-                            cameraDistance = 14f * density
+                            cameraDistance = 11f * density
                             scaleX = lift
                             scaleY = lift
                         }
@@ -202,10 +202,10 @@ fun PowerConnectButton(
 
                         drawRect(
                             Brush.verticalGradient(
-                                0f to Color(0xFFB40000),
-                                0.28f to Color(0xFF7A0000),
-                                0.62f to Color(0xFF5E0000),
-                                1f to Color(0xFF960000)
+                                0f to Color(0xFFC40A0A),
+                                0.30f to Color(0xFF8F0505),
+                                0.65f to Color(0xFF6B0202),
+                                1f to Color(0xFFA80606)
                             )
                         )
                         drawRect(
@@ -283,14 +283,14 @@ fun PowerConnectButton(
                             )
                         }
 
-                        val dotStep = 10.dp.toPx()
+                        val dotStep = 12.dp.toPx()
                         var dy = dotStep / 2f
                         while (dy < h) {
                             var dx = dotStep / 2f
                             while (dx < w) {
                                 drawCircle(
-                                    color = Color(0xFF370000).copy(alpha = 0.35f),
-                                    radius = dotStep * 0.36f,
+                                    color = Color(0xFF370000).copy(alpha = 0.16f),
+                                    radius = dotStep * 0.26f,
                                     center = Offset(dx, dy)
                                 )
                                 dx += dotStep
@@ -308,13 +308,13 @@ fun PowerConnectButton(
                                 val n = sin((row * 127 + col * 311).toDouble()).toFloat()
                                 if (n > 0.25f) {
                                     drawCircle(
-                                        color = Color.White.copy(alpha = 0.10f),
+                                        color = Color.White.copy(alpha = 0.05f),
                                         radius = 1.1f,
                                         center = Offset(gx, gy)
                                     )
                                 } else if (n < -0.25f) {
                                     drawCircle(
-                                        color = Color.Black.copy(alpha = 0.22f),
+                                        color = Color.Black.copy(alpha = 0.12f),
                                         radius = 1.2f,
                                         center = Offset(gx + 2f, gy + 2f)
                                     )
@@ -326,11 +326,11 @@ fun PowerConnectButton(
                             row++
                         }
 
-                        val ribStep = 10.dp.toPx()
+                        val ribStep = 12.dp.toPx()
                         var ry = ribStep
                         while (ry < h) {
                             drawLine(
-                                color = Color.Black.copy(alpha = 0.14f),
+                                color = Color.Black.copy(alpha = 0.10f),
                                 start = Offset(0f, ry),
                                 end = Offset(w, ry),
                                 strokeWidth = 1.4f

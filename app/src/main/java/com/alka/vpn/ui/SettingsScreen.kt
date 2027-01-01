@@ -110,11 +110,12 @@ fun AppSettingsScreen(
             }
         }
 
-        SectionTitle("موتور اتصال")
+        SectionTitle("روش اتصال")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    "موتور فعلی: " + when {
+                    "روش فعلی: " + when {
+                        settings.combinedMode -> "ترکیبی (خودکار)"
                         effective == EffectiveEngine.XRAY -> "V2Ray / Xray"
                         effective == EffectiveEngine.WARP -> "Cloudflare WARP (رایگان)"
                         effective == EffectiveEngine.DPI -> "DPI (دورزدن فیلتر)"
@@ -126,34 +127,34 @@ fun AppSettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 EngineOptionRow(
+                    "ترکیبی (خودکار)",
+                    "به ترتیب DPI، بعد WARP MASQUE، بعد WARP WireGuard و بعد Tor CDN/پل رو امتحان می‌کنه تا یکی واقعاً وصل بشه",
+                    settings.combinedMode
+                ) { vm.settingsRepo.update { it.copy(combinedMode = true) } }
+                EngineOptionRow(
                     "خودکار (پیشنهادی)",
                     "اگه کانفیگ V2Ray انتخاب شده باشه V2Ray، وگرنه خودکار Tor رایگان",
-                    settings.engineMode == EngineMode.AUTO
+                    !settings.combinedMode && settings.engineMode == EngineMode.AUTO
                 ) { vm.setEngineMode(EngineMode.AUTO) }
                 EngineOptionRow(
                     "V2Ray / Xray",
                     "کانفیگ‌های شخصی تو از بخش «کانفیگ‌ها»؛ اگه کانفیگی نباشه خودکار Tor",
-                    settings.engineMode == EngineMode.XRAY
+                    !settings.combinedMode && settings.engineMode == EngineMode.XRAY
                 ) { vm.setEngineMode(EngineMode.XRAY) }
                 EngineOptionRow(
                     "Tor (رایگان)",
                     "همیشه از شبکه Tor؛ بدون حساب و اشتراک، ولی کندتر",
-                    settings.engineMode == EngineMode.TOR
+                    !settings.combinedMode && settings.engineMode == EngineMode.TOR
                 ) { vm.setEngineMode(EngineMode.TOR) }
                 EngineOptionRow(
                     "Cloudflare WARP (رایگان)",
                     "سریع و بدون اشتراک؛ آی‌پی عوض می‌شه و خروجی از شبکه کلادفلره",
-                    settings.engineMode == EngineMode.WARP
+                    !settings.combinedMode && settings.engineMode == EngineMode.WARP
                 ) { vm.setEngineMode(EngineMode.WARP) }
-                SettingSwitchRow(
-                    "حالت ترکیبی خودکار",
-                    "به ترتیب DPI، بعد WARP MASQUE، بعد WARP WireGuard و بعد Tor CDN/پل رو امتحان می‌کنه تا یکی واقعاً وصل بشه",
-                    settings.combinedMode
-                ) { v -> vm.settingsRepo.update { it.copy(combinedMode = v) } }
                 EngineOptionRow(
                     "DPI (دورزدن فیلتر)",
                     "بدون سرور و خیلی سریع؛ آی‌پی عوض نمی‌شه، فقط فیلتر DPI دور زده می‌شه",
-                    settings.engineMode == EngineMode.DPI
+                    !settings.combinedMode && settings.engineMode == EngineMode.DPI
                 ) { vm.setEngineMode(EngineMode.DPI) }
             }
         }
@@ -455,7 +456,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.7.0 · موتورها و مجوزها", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.8.0 · موتورها و مجوزها", onOpenAbout)
 
         Spacer(Modifier.height(24.dp))
     }
@@ -549,7 +550,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.7.0",
+            "نسخه 3.8.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

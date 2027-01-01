@@ -1,11 +1,19 @@
-# ALKANG 3.7.0
+# ALKANG 3.8.0
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
 themes, and four real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 16), so v3.7.0 installs as
+applicationId stays `com.alka.vpn` (versionCode 20), so v3.8.0 installs as
 an update over earlier versions and keeps profiles/settings.
+
+**3.8.0:** home is minimal again (small header, status, the native
+red rocker switch, one method line and one exit-location line with
+flag; timer/traffic only as one small line while connected, plus a
+real in-tunnel speed test). Connection methods (combined, auto,
+V2Ray, Tor, WARP, DPI and their sub-modes) live in Settings under
+"connection method". Colors are back to the original black/emerald
+palette.
 
 **3.7.0:** WARP now has two real modes: MASQUE (usque, MIT, compiled
 in CI from pinned source, separate on-device account, local SOCKS5

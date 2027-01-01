@@ -258,7 +258,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setEngineMode(mode: EngineMode) {
-        settingsRepo.update { it.copy(engineMode = mode) }
+        settingsRepo.update { it.copy(engineMode = mode, combinedMode = false) }
         refreshEffectiveEngine()
     }
 
