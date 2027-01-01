@@ -57,7 +57,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settingsRepo = SettingsRepository(app)
     val settings: StateFlow<AppSettings> = settingsRepo.settings
 
-    private val sharedEngines = sharedEngines(app)
+    private val sharedEngines = obtainSharedEngines(app)
     val profileStore = sharedEngines.profileStore
     val profiles: StateFlow<List<Profile>> = profileStore.profiles
     val subscriptions: StateFlow<List<Subscription>> = profileStore.subscriptions
@@ -148,7 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 4.7.0 started")
+        LogStore.log("app", "ALKANG 4.7.1 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -1107,7 +1107,7 @@ object BackupCodec {
         @Volatile
         private var shared: SharedEngines? = null
 
-        private fun sharedEngines(app: Application): SharedEngines =
+        private fun obtainSharedEngines(app: Application): SharedEngines =
             shared ?: synchronized(this) {
                 shared ?: SharedEngines(app).also { shared = it }
             }
