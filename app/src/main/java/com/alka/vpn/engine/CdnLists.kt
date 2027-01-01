@@ -14,11 +14,11 @@ object CdnLists {
             val expanded = expandIpEntry(entry)
                 ?: return CdnParseResult(
                     emptyList(),
-                    "خط ${index + 1}: آی‌پی یا CIDR معتبر نیست: $entry"
+                    "خط ${index + 1}: این آی‌پی درست نیست: $entry"
                 )
             for (ip in expanded) if (ip !in out) out += ip
             if (out.size > 64) {
-                return CdnParseResult(emptyList(), "حداکثر ۶۴ آی‌پی قابل استفاده‌ست.")
+                return CdnParseResult(emptyList(), "بیشتر از ۶۴ آی‌پی نمی‌شه.")
             }
         }
         return CdnParseResult(out, null)
@@ -32,12 +32,12 @@ object CdnLists {
             if (!isValidDomain(domain)) {
                 return CdnParseResult(
                     emptyList(),
-                    "خط ${index + 1}: دامنه معتبر نیست: $entry"
+                    "خط ${index + 1}: این دامنه درست نیست: $entry"
                 )
             }
             if (domain !in out) out += domain
             if (out.size > 32) {
-                return CdnParseResult(emptyList(), "حداکثر ۳۲ دامنه قابل استفاده‌ست.")
+                return CdnParseResult(emptyList(), "بیشتر از ۳۲ دامنه نمی‌شه.")
             }
         }
         return CdnParseResult(out, null)

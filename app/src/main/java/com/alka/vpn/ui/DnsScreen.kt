@@ -105,22 +105,21 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
-        ScreenHeader("مدیریت DNS", onBack)
+        ScreenHeader("DNS", onBack)
         Spacer(Modifier.height(6.dp))
         Text(
-            "این تنظیمات هنگام اتصال، داخل تونل VPN اعمال می‌شوند و در حالت قطع، " +
-                "DNS سراسری دستگاه شما را تغییر نمی‌دهند.",
+            "این DNS فقط وقتی وصلی کار می‌کنه؛ DNS گوشی‌ت دست نمی‌خوره.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(16.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("پیکربندی فعال", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text("الان اینه:", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(settings.dnsSummary(), fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    "DNS تونل: ${settings.tunnelDnsServers().joinToString("، ")}",
+                    "${settings.tunnelDnsServers().joinToString("، ")}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -134,7 +133,7 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
             ModeChip("DoT", settings.dnsMode == DnsMode.DOT) { vm.settingsRepo.update { it.copy(dnsMode = DnsMode.DOT) } }
         }
 
-        SectionTitle("ارائه‌دهنده")
+        SectionTitle("کدوم DNS؟")
         DnsProviders.all.forEach { provider ->
             val selected = settings.dnsProvider == provider.name
             GlassCard(
@@ -165,7 +164,7 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
 
         when (settings.dnsMode) {
             DnsMode.CUSTOM -> {
-                SectionTitle("سرورهای دستی")
+                SectionTitle("خودت وارد کن")
                 val primaryValid = DnsValidation.isValidIp(settings.customDnsPrimary)
                 val secondaryValid = settings.customDnsSecondary.isBlank() || DnsValidation.isValidIp(settings.customDnsSecondary)
                 AlkaTextField(
@@ -173,7 +172,7 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(customDnsPrimary = v.trim()) } },
                     label = "DNS اصلی",
                     isError = !primaryValid,
-                    supportingText = if (!primaryValid) "یک نشانی معتبر IPv4 یا IPv6 وارد کنید" else null
+                    supportingText = if (!primaryValid) "این آدرس درست نیست" else null
                 )
                 Spacer(Modifier.height(10.dp))
                 AlkaTextField(
@@ -181,7 +180,7 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(customDnsSecondary = v.trim()) } },
                     label = "DNS فرعی",
                     isError = !secondaryValid,
-                    supportingText = if (!secondaryValid) "یک نشانی معتبر IPv4 یا IPv6 وارد کنید" else null
+                    supportingText = if (!secondaryValid) "این آدرس درست نیست" else null
                 )
             }
             DnsMode.DOH -> {
@@ -190,9 +189,9 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
                 AlkaTextField(
                     value = settings.dohUrl,
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(dohUrl = v.trim()) } },
-                    label = "نشانی DoH (URL)",
+                    label = "آدرس DoH",
                     isError = !valid,
-                    supportingText = if (!valid) "باید یک نشانی معتبر https:// باشد" else "DNS رمزنگاری‌شده روی HTTPS (JSON API)"
+                    supportingText = if (!valid) "باید با https:// شروع بشه" else "DNS رمزنگاری‌شده"
                 )
             }
             DnsMode.DOT -> {
@@ -201,9 +200,9 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
                 AlkaTextField(
                     value = settings.dotHost,
                     onValueChange = { v -> vm.settingsRepo.update { it.copy(dotHost = v.trim()) } },
-                    label = "نام میزبان DoT",
+                    label = "آدرس DoT",
                     isError = !valid,
-                    supportingText = if (!valid) "یک نام میزبان معتبر وارد کنید" else "DNS رمزنگاری‌شده روی TLS (پورت 853)"
+                    supportingText = if (!valid) "این آدرس درست نیست" else "DNS رمزنگاری‌شده"
                 )
             }
             DnsMode.AUTO -> Unit
@@ -231,9 +230,9 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
         ) {
             if (testRunning) {
                 CircularProgressIndicator(color = Color(0xFF04240F), strokeWidth = 3.dp, modifier = Modifier.padding(end = 10.dp))
-                Text("در حال آزمایش…", fontWeight = FontWeight.Bold)
+                Text("داره تست می‌کنه…", fontWeight = FontWeight.Bold)
             } else {
-                Text("آزمایش DNS (پرس‌وجوی واقعی DoH)", fontWeight = FontWeight.Bold)
+                Text("تست DNS", fontWeight = FontWeight.Bold)
             }
         }
         testResult?.let {
@@ -247,7 +246,7 @@ fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
             onClick = { vm.settingsRepo.resetDns() },
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text("بازگردانی DNS پیش‌فرض", color = MaterialTheme.colorScheme.primary) }
+        ) { Text("برگرد به پیش‌فرض", color = MaterialTheme.colorScheme.primary) }
         Spacer(Modifier.height(24.dp))
     }
 }

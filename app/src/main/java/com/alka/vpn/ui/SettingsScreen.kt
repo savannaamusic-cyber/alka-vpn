@@ -96,7 +96,7 @@ fun AppSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "با دکمه خورشید/ماه تم کل برنامه عوض می‌شه و ذخیره می‌مونه.",
+                        "تم برنامه رو عوض می‌کنه.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -115,57 +115,62 @@ fun AppSettingsScreen(
             Column {
                 Text(
                     "روش فعلی: " + when {
-                        settings.combinedMode -> "ترکیبی (خودکار)"
-                        effective == EffectiveEngine.XRAY -> "V2Ray / Xray"
-                        effective == EffectiveEngine.WARP -> "Cloudflare WARP (رایگان)"
-                        effective == EffectiveEngine.DPI -> "DPI (دورزدن فیلتر)"
-                        autoTor -> "Tor (خودکار — کانفیگی نیست)"
-                        else -> "Tor (رایگان)"
+                        settings.combinedMode -> "ترکیبی"
+                        effective == EffectiveEngine.XRAY -> "کانفیگ"
+                        effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
+                        effective == EffectiveEngine.DPI -> "DPI"
+                        autoTor -> "Tor (کانفیگ نداری)"
+                        else -> "Tor"
                     },
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(8.dp))
                 EngineOptionRow(
-                    "ترکیبی (خودکار)",
-                    "به ترتیب DPI، بعد WARP MASQUE، بعد WARP WireGuard و بعد Tor CDN/پل رو امتحان می‌کنه تا یکی واقعاً وصل بشه",
+                    "ترکیبی",
+                    "خودش یکی‌یکی امتحان می‌کنه: DPI، وارپ MASQUE، وارپ WireGuard، Tor",
                     settings.combinedMode
                 ) { vm.settingsRepo.update { it.copy(combinedMode = true) } }
                 EngineOptionRow(
-                    "خودکار (پیشنهادی)",
-                    "اگه کانفیگ V2Ray انتخاب شده باشه V2Ray، وگرنه خودکار Tor رایگان",
+                    "خودکار",
+                    "کانفیگ داشته باشی با اون وصل می‌شه، نداشته باشی با Tor",
                     !settings.combinedMode && settings.engineMode == EngineMode.AUTO
                 ) { vm.setEngineMode(EngineMode.AUTO) }
                 EngineOptionRow(
-                    "V2Ray / Xray",
-                    "کانفیگ‌های شخصی تو از بخش «کانفیگ‌ها»؛ اگه کانفیگی نباشه خودکار Tor",
+                    "کانفیگ",
+                    "کانفیگ‌های خودت از بخش «کانفیگ‌ها»",
                     !settings.combinedMode && settings.engineMode == EngineMode.XRAY
                 ) { vm.setEngineMode(EngineMode.XRAY) }
                 EngineOptionRow(
-                    "Tor (رایگان)",
-                    "همیشه از شبکه Tor؛ بدون حساب و اشتراک، ولی کندتر",
+                    "Tor",
+                    "رایگانه ولی کندتره",
                     !settings.combinedMode && settings.engineMode == EngineMode.TOR
                 ) { vm.setEngineMode(EngineMode.TOR) }
                 EngineOptionRow(
-                    "Cloudflare WARP (رایگان)",
-                    "سریع و بدون اشتراک؛ آی‌پی عوض می‌شه و خروجی از شبکه کلادفلره",
-                    !settings.combinedMode && settings.engineMode == EngineMode.WARP
-                ) { vm.setEngineMode(EngineMode.WARP) }
+                    "وارپ MASQUE",
+                    "وارپ با روش جدید کلادفلر؛ آی‌پی عوض می‌شه",
+                    !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
+                        settings.warpMode == WarpMode.MASQUE
+                ) { vm.setWarpMode(WarpMode.MASQUE) }
                 EngineOptionRow(
-                    "DPI (دورزدن فیلتر)",
-                    "بدون سرور و خیلی سریع؛ آی‌پی عوض نمی‌شه، فقط فیلتر DPI دور زده می‌شه",
+                    "وارپ WireGuard",
+                    "وارپ با روش قدیمی و معروفش؛ آی‌پی عوض می‌شه",
+                    !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
+                        settings.warpMode == WarpMode.WIREGUARD
+                ) { vm.setWarpMode(WarpMode.WIREGUARD) }
+                EngineOptionRow(
+                    "DPI",
+                    "سریع‌ترینه؛ آی‌پی عوض نمی‌شه، فقط فیلتر رو دور می‌زنه",
                     !settings.combinedMode && settings.engineMode == EngineMode.DPI
                 ) { vm.setEngineMode(EngineMode.DPI) }
             }
         }
 
-        SectionTitle("Tor — CDN و پل")
+        SectionTitle("Tor و پل‌هاش")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    "CDN و پل کجا کمک می‌کنه؟ وقتی اتصال مستقیم Tor فیلتر یا بسته‌ست. " +
-                        "ترافیک از مسیر دیگه‌ای (Snowflake یا پل obfs4) به Tor می‌رسه و " +
-                        "شانس وصل‌شدن بالا می‌ره؛ سرعت رو بیشتر نمی‌کنه و ممکنه کندتر هم باشه.",
+                    "اگه Tor مستقیم وصل نشد، پل کمک می‌کنه. سرعت رو بیشتر نمی‌کنه.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -212,49 +217,40 @@ fun AppSettingsScreen(
                         )
                     }
                     Text(
-                        "پل رو می‌تونی از bridges.torproject.org یا ربات تلگرام GetBridgesBot بگیری. " +
-                            "پل WebTunnel و meek توی ALKANG پشتیبانی نمی‌شه.",
+                        "پل رو از bridges.torproject.org بگیر. WebTunnel و meek کار نمی‌کنن.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "پل‌های داخلی Snowflake و obfs4 از Tor Project گرفته شده‌ن.",
+                    "پل‌های آماده از خود Tor اومدن.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        SectionTitle("Cloudflare WARP")
+        SectionTitle("وارپ")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    "ترافیک تا کلادفلر رمزنگاری می‌شه و آی‌پی عوض می‌شه، ولی کلادفلر " +
-                        "مقصد اتصال‌ها رو می‌بینه و کشور خروجی قابل انتخاب نیست " +
-                        "(نزدیک‌ترین سرور). حساب رایگان WARP روی خود گوشی ساخته می‌شه و " +
-                        "کلیدش فقط داخل برنامه می‌مونه. روش ثبت غیررسمیه و ممکنه " +
-                        "کلادفلر روزی ببندتش.",
+                    "آی‌پی عوض می‌شه، ولی کلادفلر می‌بینه کجا وصل می‌شی و کشور رو " +
+                        "نمی‌تونی انتخاب کنی. حسابش روی گوشی خودت ساخته می‌شه. " +
+                        "ثبتش غیررسمیه؛ ممکنه یه روز بسته بشه.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                WarpMode.entries.forEach { mode ->
-                    EngineOptionRow(
-                        "WARP ${mode.labelFa}",
-                        if (mode == WarpMode.MASQUE) {
-                            "روش جدید کلادفلر روی QUIC/HTTP3؛ شبیه ترافیک وب دیده می‌شه"
-                        } else {
-                            "روش کلاسیک WARP روی WireGuard"
-                        },
-                        settings.warpMode == mode
-                    ) { vm.settingsRepo.update { it.copy(warpMode = mode) } }
-                }
+                Text(
+                    "MASQUE یا WireGuard رو از «روش اتصال» بالا انتخاب کن.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (warpAccount != null) "حساب WARP ساخته شده ✅"
-                    else "هنوز حسابی ساخته نشده؛ اولین اتصال خودش می‌سازه.",
+                    if (warpAccount != null) "حساب وارپ داری ✅"
+                    else "حساب نداری؛ اولین بار که وصل بشی خودش می‌سازه.",
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -262,14 +258,14 @@ fun AppSettingsScreen(
                 Row {
                     Button(onClick = { vm.createWarpAccount() }, enabled = !warpBusy) {
                         Text(
-                            if (warpBusy) "در حال انجام…" else "ساخت حساب جدید",
+                            if (warpBusy) "صبر کن…" else "حساب جدید بساز",
                             fontWeight = FontWeight.Bold
                         )
                     }
                     if (warpAccount != null) {
                         Spacer(Modifier.width(10.dp))
                         Button(onClick = { vm.deleteWarpAccount() }, enabled = !warpBusy) {
-                            Text("حذف حساب", fontWeight = FontWeight.Bold)
+                            Text("حساب رو پاک کن", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -277,26 +273,24 @@ fun AppSettingsScreen(
         }
 
 
-        SectionTitle("CDN — خودکار / دستی")
+        SectionTitle("CDN")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    "خودکار یعنی لیست داخلی برنامه. دستی یعنی آی‌پی و دامنه خودت رو وارد کنی: " +
-                        "آی‌پی‌ها به‌عنوان نقطه اتصال جایگزین WARP (MASQUE و WireGuard) به ترتیب " +
-                        "امتحان می‌شن و دامنه‌ها به‌عنوان front دامنه Snowflake استفاده می‌شن. " +
-                        "روی obfs4 و کانفیگ‌های V2Ray اعمال نمی‌شه، چون اونجا معنای فنی نداره.",
+                    "خودکار یعنی لیست خود برنامه. دستی یعنی آی‌پی و دامنه خودت رو بذاری؛ " +
+                        "برای وارپ و Snowflake استفاده می‌شن، نه obfs4 و کانفیگ.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
                 EngineOptionRow(
-                    "خودکار (پیش‌فرض)",
-                    "لیست داخلی؛ بدون نیاز به واردکردن چیزی",
+                    "خودکار",
+                    "لیست خود برنامه؛ کاری لازم نیست بکنی",
                     !settings.cdnManual
                 ) { vm.settingsRepo.update { it.copy(cdnManual = false) } }
                 EngineOptionRow(
                     "دستی",
-                    "لیست آی‌پی لبه CDN و دامنه/SNI خودت",
+                    "آی‌پی و دامنه خودت رو وارد کن",
                     settings.cdnManual
                 ) { vm.settingsRepo.update { it.copy(cdnManual = true) } }
                 if (settings.cdnManual) {
@@ -311,7 +305,7 @@ fun AppSettingsScreen(
                     OutlinedTextField(
                         value = ipDraft,
                         onValueChange = { ipDraft = it },
-                        label = { Text("آی‌پی‌های لبه CDN (هر خط یکی، CIDR هم می‌شه)") },
+                        label = { Text("آی‌پی‌ها (هر خط یکی)") },
                         placeholder = { Text("162.159.192.1\n188.114.96.0/24") },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3
@@ -320,7 +314,7 @@ fun AppSettingsScreen(
                     OutlinedTextField(
                         value = domainDraft,
                         onValueChange = { domainDraft = it },
-                        label = { Text("دامنه‌های front / SNI (هر خط یکی)") },
+                        label = { Text("دامنه‌ها (هر خط یکی)") },
                         placeholder = { Text("cdn.example.com") },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2
@@ -341,7 +335,7 @@ fun AppSettingsScreen(
                                 }
                             }
                         }) {
-                            Text("ذخیره لیست CDN", fontWeight = FontWeight.Bold)
+                            Text("ذخیره", fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(10.dp))
                         Button(onClick = {
@@ -350,7 +344,7 @@ fun AppSettingsScreen(
                             vm.settingsRepo.update {
                                 it.copy(cdnManual = false, cdnIps = "", cdnDomains = "")
                             }
-                            cdnMessage = "پاک شد و برگشت به حالت خودکار."
+                            cdnMessage = "پاک شد؛ برگشت به خودکار."
                         }) {
                             Text("پاک‌کردن", fontWeight = FontWeight.Bold)
                         }
@@ -367,14 +361,12 @@ fun AppSettingsScreen(
             }
         }
 
-        SectionTitle("DPI — دورزدن فیلتر")
+        SectionTitle("DPI")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    "DPI سرور نداره: روی خود گوشی بسته‌ها رو طوری می‌فرسته که فیلترینگ " +
-                        "اسم سایت رو نفهمه. برای همین خیلی سریعه، ولی آی‌پی عوض نمی‌شه و " +
-                        "رمزنگاری هم نداره. اگه سایتی با آی‌پی بسته شده باشه، DPI جواب " +
-                        "نمی‌ده؛ اون‌وقت Tor یا WARP یا V2Ray بزن.",
+                    "DPI سرور نداره، روی گوشی خودت فیلتر رو گول می‌زنه. سریعه، ولی " +
+                        "آی‌پی عوض نمی‌شه و رمزنگاری نداره. اگه جواب نداد وارپ یا Tor بزن.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -393,38 +385,37 @@ fun AppSettingsScreen(
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 SettingSwitchRow(
-                    "اتصال مجدد خودکار",
-                    "اگه تونل بیفته یا شبکه عوض بشه، خودش دوباره وصل می‌شه",
+                    "وصل‌شدن دوباره",
+                    "اگه قطع شد خودش دوباره وصل می‌شه",
                     settings.autoReconnect
                 ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
                 SettingSwitchRow(
-                    "ادامه اتصال بعد از بستن برنامه",
-                    "بستن یا سوایپ ALKANG از برنامه‌های اخیر، VPN رو قطع نمی‌کنه؛ " +
-                        "فقط با دکمه قطع یا نوتیفیکیشن قطع می‌شه",
+                    "بعد از بستن برنامه هم وصل بمونه",
+                    "فقط با دکمه قطع یا نوتیف قطع می‌شه",
                     settings.keepVpnAfterClose
                 ) { v -> vm.settingsRepo.update { it.copy(keepVpnAfterClose = v) } }
                 SettingSwitchRow(
-                    "لرزش (هپتیک)",
-                    "لرزش کوتاه هنگام زدن دکمه‌ها",
+                    "لرزش",
+                    "وقتی دکمه می‌زنی یه لرزش کوچیک می‌ده",
                     settings.haptics
                 ) { v -> vm.settingsRepo.update { it.copy(haptics = v) } }
                 SettingSwitchRow(
                     "انیمیشن‌ها",
-                    "تمساح سه‌بعدی در بخش درباره",
+                    "تمساح توی بخش درباره",
                     settings.animations
                 ) { v -> vm.settingsRepo.update { it.copy(animations = v) } }
             }
         }
 
         SectionTitle("بیشتر")
-        NavCard(Icons.Filled.Dns, "مدیریت DNS", settings.dnsSummary(), onOpenDns)
+        NavCard(Icons.Filled.Dns, "DNS", settings.dnsSummary(), onOpenDns)
         NavCard(
-            Icons.Filled.Settings, "تنظیمات پیشرفته",
-            "Mux، مسیریابی، پورت‌ها، MTU، تقسیم ترافیک و عیب‌یابی", onOpenAdvanced
+            Icons.Filled.Settings, "پیشرفته",
+            "پورت، مسیر، تقسیم ترافیک و این چیزا", onOpenAdvanced
         )
         NavCard(
-            Icons.Filled.Lock, "Kill Switch اندروید",
-            "«Always-on VPN» و «Block connections without VPN» رو برای ALKANG فعال کن"
+            Icons.Filled.Lock, "Kill Switch",
+            "تو تنظیمات اندروید برای ALKANG روشنش کن"
         ) {
             runCatching {
                 context.startActivity(
@@ -443,9 +434,8 @@ fun AppSettingsScreen(
             }
         }
         NavCard(
-            Icons.Filled.Lock, "راهنمای MIUI / شیائومی",
-            "برای قطع‌نشدن VPN: تنظیمات گوشی ← برنامه‌ها ← ALKANG ← " +
-                "«شروع خودکار» روشن و باتری روی «بدون محدودیت»"
+            Icons.Filled.Lock, "شیائومی داری؟",
+            "شروع خودکار ALKANG رو روشن کن و باتریش رو بذار «بدون محدودیت»"
         ) {
             runCatching {
                 context.startActivity(
@@ -456,7 +446,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.8.0 · موتورها و مجوزها", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره", "نسخه 3.8.1", onOpenAbout)
 
         Spacer(Modifier.height(24.dp))
     }
@@ -550,7 +540,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.8.0",
+            "نسخه 3.8.1",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -567,14 +557,13 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Text(
-                "موتورها (همه واقعی؛ «متصل» فقط بعد از تأیید تونل):\n" +
-                    "• V2Ray / Xray: کانفیگ‌های شخصی vless/vmess/trojan/ss و اشتراک، " +
-                    "با پینگ واقعی و TUN مستقیم مثل v2rayNG.\n" +
-                    "• Tor: رایگان و بدون حساب؛ وقتی کانفیگ V2Ray نیست، خودکار انتخاب می‌شه.\n" +
-                    "• Cloudflare WARP: رایگان و سریع؛ حساب روی گوشی ساخته می‌شه.\n" +
-                    "• DPI: دورزدن فیلتر روی خود گوشی، بدون تغییر آی‌پی.\n\n" +
-                    "هسته Xray: ${vm.xrayCoreVersion().ifBlank { "—" }}\n\n" +
-                    "مجوزها: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · lyrebird + Snowflake (BSD) · " +
+                "چهار راه برای وصل‌شدن داری:\n" +
+                    "• کانفیگ: سرورهای خودت\n" +
+                    "• Tor: رایگان، کندتر\n" +
+                    "• وارپ: رایگان و سریع، MASQUE یا WireGuard\n" +
+                    "• DPI: سریع‌ترین، ولی آی‌پی عوض نمی‌شه\n\n" +
+                    "«متصل» رو فقط وقتی می‌گه که واقعاً وصل شده باشه.\n\n" +
+                    "ساخته‌شده با: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · lyrebird + Snowflake (BSD) · " +
                     "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · usque (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface

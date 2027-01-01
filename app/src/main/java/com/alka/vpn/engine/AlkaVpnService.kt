@@ -231,7 +231,7 @@ class AlkaVpnService : VpnService() {
                         CHANNEL_ID, "وضعیت اتصال ALKANG",
                         NotificationManager.IMPORTANCE_LOW
                     ).apply {
-                        description = "وضعیت واقعی تونل VPN و دکمه قطع اتصال"
+                        description = "وضعیت اتصال"
                         setShowBadge(false)
                     }
                 )
@@ -266,7 +266,7 @@ class AlkaVpnService : VpnService() {
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
 
-                .addAction(0, if (connected) "قطع اتصال" else "لغو اتصال", disconnectIntent)
+                .addAction(0, if (connected) "قطع کن" else "لغو", disconnectIntent)
                 .build()
         }
     }

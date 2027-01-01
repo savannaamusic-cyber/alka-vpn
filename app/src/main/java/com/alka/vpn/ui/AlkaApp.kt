@@ -79,7 +79,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
             vm.onConnectTap()
         } else {
             LogStore.log("app", "VPN permission denied")
-            vm.showNotice("مجوز VPN داده نشد؛ بدون اون تونل ساخته نمی‌شه.")
+            vm.showNotice("مجوز VPN رو ندادی؛ بدونش وصل نمی‌شه.")
         }
     }
 
@@ -237,12 +237,10 @@ private fun AlkaAppContent(vm: MainViewModel) {
         AlertDialog(
             onDismissRequest = { otherVpnDialog = false },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("VPN دیگری فعال است", fontWeight = FontWeight.Bold) },
+            title = { Text("یه VPN دیگه وصله", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "یه VPN دیگه الان روی گوشی فعاله. ALKANG اون رو خودش قطع نمی‌کنه. " +
-                        "اگه ادامه بدی، اندروید طبق رفتار سیستم اون VPN رو با ALKANG جایگزین می‌کنه. " +
-                        "اگه نمی‌خوای قطع بشه، لغو کن و اول خودت تصمیم بگیر.",
+                    "ALKANG خودش اون رو قطع نمی‌کنه. اگه ادامه بدی، اندروید جاش ALKANG رو وصل می‌کنه.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -255,7 +253,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(50)
-                ) { Text("ادامه و جایگزینی", fontWeight = FontWeight.Bold) }
+                ) { Text("ادامه بده", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 Button(
@@ -274,7 +272,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
         AlertDialog(
             onDismissRequest = { vm.dismissError() },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("اتصال ممکن نشد", fontWeight = FontWeight.Bold) },
+            title = { Text("وصل نشد", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     message,

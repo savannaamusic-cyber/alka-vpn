@@ -90,14 +90,14 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                     if (System.currentTimeMillis() >= deadline) break
                 }
                 val verified = trace ?: throw (lastError
-                    ?: IllegalStateException("اتصال WARP تأیید نشد"))
+                    ?: IllegalStateException("وارپ وصل نشد"))
                 if (gen != generation) throw ConnectCancelled()
                 val since = System.currentTimeMillis()
                 val exitIp = verified["ip"]
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
                         country = "Cloudflare WARP",
-                        name = "Cloudflare WARP · WireGuard",
+                        name = "وارپ WireGuard",
                         countryCode = verified["loc"],
                         ip = exitIp
                     ),
@@ -135,7 +135,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         LogStore.log("warp", "Connect requested (MASQUE)")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
-            "Cloudflare WARP · MASQUE", connected = false
+            "وارپ MASQUE", connected = false
         )
         try {
             withContext(Dispatchers.IO) {
@@ -182,7 +182,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                     if (System.currentTimeMillis() >= deadline) break
                 }
                 val verified = trace ?: throw (lastError
-                    ?: IllegalStateException("اتصال WARP MASQUE تأیید نشد"))
+                    ?: IllegalStateException("وارپ MASQUE وصل نشد"))
                 checkAttempt(gen, deadline)
                 SocksTun.start(appContext, settings, MASQUE_SOCKS_PORT)
                 if (gen != generation) throw ConnectCancelled()
@@ -191,7 +191,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
                         country = "Cloudflare WARP",
-                        name = "Cloudflare WARP · MASQUE",
+                        name = "وارپ MASQUE",
                         countryCode = verified["loc"],
                         ip = exitIp
                     ),
@@ -249,12 +249,12 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         }
         if (process.isAlive) {
             process.destroyForcibly()
-            throw IllegalStateException("ثبت WARP MASQUE در مهلت مقرر تمام نشد")
+            throw IllegalStateException("ساخت حساب وارپ طول کشید")
         }
         reader.join(1_000)
         if (!config.exists() || config.length() == 0L) {
             val tail = synchronized(output) { output.toString() }.takeLast(200)
-            throw IllegalStateException("ثبت WARP MASQUE ناموفق بود: $tail")
+            throw IllegalStateException("ساخت حساب وارپ نشد: $tail")
         }
         runCatching { config.setReadable(false, false) }
         runCatching { config.setReadable(true, true) }
@@ -349,15 +349,13 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         val raw = e.message.orEmpty()
         return when {
             e is ConnectTimeout || raw.contains("timed out", true) ->
-                "WARP در مهلت مقرر وصل نشد. اینترنت رو چک کن و دوباره تلاش کن؛ " +
-                    "ممکنه نقطه اتصال کلادفلر فیلتر شده باشه."
-            raw.contains("ثبت WARP") ->
-                "ساخت حساب WARP ناموفق بود. اینترنت رو چک کن و دوباره تلاش کن."
+                "وارپ وصل نشد. اینترنت رو چک کن و دوباره بزن."
+            raw.contains("ساخت حساب وارپ") ->
+                "حساب وارپ ساخته نشد. اینترنت رو چک کن و دوباره بزن."
             raw.contains("مجوز VPN") || raw.contains("TUN") ->
-                "مجوز VPN داده نشد؛ بدون اون تونل ساخته نمی‌شه."
+                "مجوز VPN رو ندادی؛ بدونش وصل نمی‌شه."
             else ->
-                "اتصال WARP ناموفق بود. ممکنه کلادفلر روش ثبت غیررسمی رو بسته باشه " +
-                    "یا نقطه اتصال فیلتر شده باشه؛ Tor یا کانفیگ V2Ray رو امتحان کن."
+                "وارپ وصل نشد. شاید کلادفلر ثبت رو بسته باشه؛ Tor یا کانفیگ رو امتحان کن."
         }
     }
 
@@ -518,9 +516,9 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         if (exit != null) {
             val place = listOfNotNull(exit.country, exit.city).joinToString("، ")
             if (place.isNotBlank()) parts += "${exit.flagEmoji} $place".trim()
-            parts += "IP خروجی: ${exit.ip}"
+            parts += "آی‌پی: ${exit.ip}"
         } else if (!exitIp.isNullOrBlank()) {
-            parts += "IP خروجی: $exitIp"
+            parts += "آی‌پی: $exitIp"
         }
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — متصل شد ✅",

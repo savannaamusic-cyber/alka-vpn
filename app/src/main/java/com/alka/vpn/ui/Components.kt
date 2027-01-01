@@ -44,11 +44,11 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun StatusPill(state: EngineState) {
     val (label, color) = when (state) {
-        is EngineState.Connected -> "متصل" to AlkaColors.Connected
-        EngineState.Connecting -> "در حال اتصال" to AlkaColors.Warning
-        EngineState.Disconnecting -> "در حال قطع" to AlkaColors.Warning
+        is EngineState.Connected -> "وصله" to AlkaColors.Connected
+        EngineState.Connecting -> "داره وصل می‌شه" to AlkaColors.Warning
+        EngineState.Disconnecting -> "داره قطع می‌شه" to AlkaColors.Warning
         is EngineState.Error -> "خطا" to AlkaColors.Error
-        EngineState.Disconnected -> "قطع" to MaterialTheme.colorScheme.onSurfaceVariant
+        EngineState.Disconnected -> "وصل نیست" to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,

@@ -51,7 +51,7 @@ class TorEngine(context: Context) : VpnEngine {
             .map { it.copy(bridgeLines = CdnLists.applyFronts(it.bridgeLines, cdnDomains)) }
         if (attempts.isEmpty()) {
             val error = TorBridges.parseManual(settings.torManualBridges).errorFa
-                ?: "خط پل دستی وارد نشده."
+                ?: "پلی وارد نکردی."
             _state.value = EngineState.Error(error)
             scope.launch {
                 delay(2_600)
@@ -67,7 +67,7 @@ class TorEngine(context: Context) : VpnEngine {
         )
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
-            "Tor (رایگان) — ${settings.torConnectMode.labelFa}", connected = false
+            "Tor — ${settings.torConnectMode.labelFa}", connected = false
         )
         try {
             withContext(Dispatchers.IO) {
@@ -78,7 +78,7 @@ class TorEngine(context: Context) : VpnEngine {
                     LogStore.log("tor", "Attempt: ${attempt.methodLabel}")
                     AlkaVpnService.updateNotification(
                         appContext, "ALKANG — در حال اتصال",
-                        "Tor — روش: ${attempt.methodLabel}", connected = false
+                        "Tor · ${attempt.methodLabel}", connected = false
                     )
                     val deadline = System.currentTimeMillis() + attempt.timeoutMs
                     try {
@@ -134,8 +134,7 @@ class TorEngine(context: Context) : VpnEngine {
                 if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
             } else {
                 _state.value = EngineState.Error(
-                    "اتصال Tor ناموفق بود. اینترنتت رو چک کن؛ اگه Tor فیلتره، " +
-                        "حالت «CDN و پل (خودکار)» یا Snowflake رو از تنظیمات انتخاب کن."
+                    "Tor وصل نشد. اینترنتت رو چک کن یا پل رو بذار روی «خودکار»."
                 )
                 scope.launch {
                     delay(2_600)
@@ -199,12 +198,12 @@ class TorEngine(context: Context) : VpnEngine {
     }
 
     private fun notifyConnected(exit: ExitLocation?, ip: String, methodLabel: String) {
-        val parts = mutableListOf("Tor (رایگان) · روش: $methodLabel")
+        val parts = mutableListOf("Tor · $methodLabel")
         if (exit != null) {
             val place = listOfNotNull(exit.country, exit.city).joinToString("، ")
             if (place.isNotBlank()) parts += "${exit.flagEmoji} $place".trim()
         }
-        parts += "IP خروجی: $ip"
+        parts += "آی‌پی: $ip"
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — متصل شد ✅",
             parts.joinToString("\n"), connected = true

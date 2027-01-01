@@ -52,58 +52,58 @@ fun MoreScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Text(
-            "گزینه‌های بیشتر",
+            "بیشتر",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Black,
             color = MaterialTheme.colorScheme.onBackground
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "همه تنظیمات و ابزارهای ALKANG",
+            "هرچی که لازم داری",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(18.dp))
         MoreCard(
             Icons.Filled.Splitscreen,
-            "تفکیک ترافیک",
-            "انتخاب برنامه‌هایی که از VPN رد بشن یا نشن",
+            "کدوم برنامه‌ها از VPN رد بشن",
+            "خودت انتخاب کن",
             onOpenSplit
         )
         MoreCard(
             Icons.Filled.Settings,
-            "تنظیمات برنامه",
-            "موتور اتصال، Tor و CDN، WARP، DPI و ظاهر",
+            "تنظیمات",
+            "روش اتصال، وارپ، Tor، DPI و ظاهر",
             onOpenSettings
         )
         MoreCard(
             Icons.Filled.Lock,
-            "حریم خصوصی و پیشرفته",
-            "Kill Switch، مسیریابی، پورت‌ها و گزینه‌های امنیتی",
+            "پیشرفته",
+            "پورت، مسیر و Kill Switch",
             onOpenPrivacy
         )
         MoreCard(
             Icons.Filled.Dns,
             "DNS",
-            "سرور DNS، DoH و DoT",
+            "DNS رو عوض کن",
             onOpenDns
         )
         MoreCard(
             Icons.Filled.BugReport,
             "عیب‌یابی",
-            "تست واقعی اتصال و شبکه",
+            "ببین شبکه‌ات چشه",
             onOpenDiagnostics
         )
         MoreCard(
             Icons.Filled.ReceiptLong,
             "گزارش‌ها",
-            "لاگ واقعی موتورهای اتصال",
+            "لاگ برنامه",
             onOpenLogs
         )
         MoreCard(
             Icons.Filled.Info,
-            "درباره ALKANG",
-            "نسخه، مجوزها و توضیح موتورها",
+            "درباره",
+            "نسخه و این چیزا",
             onOpenAbout
         )
         Spacer(Modifier.height(12.dp))

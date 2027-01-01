@@ -262,6 +262,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshEffectiveEngine()
     }
 
+    fun setWarpMode(mode: WarpMode) {
+        settingsRepo.update {
+            it.copy(engineMode = EngineMode.WARP, warpMode = mode, combinedMode = false)
+        }
+        refreshEffectiveEngine()
+    }
+
     fun setDarkTheme(dark: Boolean) {
         settingsRepo.update { it.copy(darkTheme = dark) }
     }
@@ -362,8 +369,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (wantConnected && engineState.value !is EngineState.Connected) {
                 wantConnected = false
                 LogStore.log("watchdog", "Reconnect gave up after $attempt attempt(s)")
-                _notice.value = "اتصال چند بار تلاش شد ولی برقرار نشد؛ متوقف شد. " +
-                    "اینترنت یا سرور رو چک کن و دستی وصل شو."
+                _notice.value = "چند بار تلاش کرد نشد؛ دیگه ولش کرد. خودت دوباره بزن."
             }
         }
     }
@@ -381,7 +387,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _speedMbps.value = result
             _speedTesting.value = false
             LogStore.log("speed", "Speed test: ${result?.let { "%.1f Mbps".format(it) } ?: "failed"}")
-            if (result == null) _notice.value = "تست سرعت ناموفق بود؛ اتصال رو چک کن."
+            if (result == null) _notice.value = "تست سرعت نشد؛ اتصال رو چک کن."
         }
     }
 
@@ -438,15 +444,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val steps = listOf(
             CombinedStep("DPI", EffectiveEngine.DPI, base),
             CombinedStep(
-                "WARP MASQUE", EffectiveEngine.WARP,
+                "وارپ MASQUE", EffectiveEngine.WARP,
                 base.copy(warpMode = WarpMode.MASQUE)
             ),
             CombinedStep(
-                "WARP WireGuard", EffectiveEngine.WARP,
+                "وارپ WireGuard", EffectiveEngine.WARP,
                 base.copy(warpMode = WarpMode.WIREGUARD)
             ),
             CombinedStep(
-                "Tor CDN/پل", EffectiveEngine.TOR,
+                "Tor", EffectiveEngine.TOR,
                 base.copy(torConnectMode = TorConnectMode.AUTO_CDN)
             )
         )
@@ -472,9 +478,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             wantConnected = false
             _engineState.value = EngineState.Disconnected
             _errorMessage.value =
-                "حالت ترکیبی همه مسیرها رو امتحان کرد (DPI، WARP MASQUE، " +
-                    "WARP WireGuard و Tor CDN/پل) ولی هیچ‌کدوم وصل نشد. " +
-                    "اینترنت رو چک کن یا کانفیگ V2Ray اضافه کن."
+                "همه روش‌ها رو امتحان کرد، هیچ‌کدوم وصل نشد. اینترنت رو چک کن."
         }
     }
 
@@ -491,7 +495,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (wantConnected) runCatching { engine.connect(settings.value) }
                 }
             }
-            else -> _notice.value = "سرویس در حال اجرا نیست؛ اول وصل شو."
+            else -> _notice.value = "اول وصل شو."
         }
     }
 
@@ -502,7 +506,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importLinks(text: String) {
         val parsed = LinkParser.parseMany(text)
         if (parsed.isEmpty()) {
-            _notice.value = "لینک معتبری پیدا نشد. لینک باید با vless:// یا vmess:// یا trojan:// یا ss:// شروع بشه."
+            _notice.value = "لینک کانفیگ پیدا نشد."
             return
         }
         val added = addImportedProfiles(parsed)
@@ -523,7 +527,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importScannedText(text: String) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) {
-            _notice.value = "کد QR خالی بود؛ کانفیگی پیدا نشد."
+            _notice.value = "این QR خالیه."
             return
         }
         if (LinkParser.parseMany(trimmed).isNotEmpty()) {
@@ -535,22 +539,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (url != null) {
             val existing = subscriptions.value.firstOrNull { it.url == url }
             if (existing != null) {
-                _notice.value = "این اشتراک از قبل هست؛ در حال به‌روزرسانی…"
+                _notice.value = "این اشتراک رو داشتی؛ داره تازه‌اش می‌کنه…"
                 updateSubscription(existing)
             } else {
-                _notice.value = "اشتراک از کد QR اضافه شد؛ در حال دریافت کانفیگ‌ها…"
+                _notice.value = "اشتراک اضافه شد؛ داره کانفیگ‌ها رو می‌گیره…"
                 addSubscription("اشتراک QR", url)
             }
             return
         }
-        _notice.value = "داخل کد QR لینک کانفیگ یا اشتراک معتبری نبود. " +
-            "لینک باید با vless:// یا vmess:// یا trojan:// یا ss:// یا http شروع بشه."
+        _notice.value = "تو این QR کانفیگی نیست."
     }
 
     fun importFileText(text: String) {
         val parsed = LinkParser.parseSubscriptionBody(text, "")
         if (parsed.isEmpty()) {
-            _notice.value = "داخل فایل لینک کانفیگ معتبری پیدا نشد."
+            _notice.value = "تو این فایل کانفیگی نیست."
             return
         }
         val added = addImportedProfiles(parsed)
@@ -562,24 +565,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!trimmed.startsWith("http://", true) &&
             !trimmed.startsWith("https://", true)
         ) {
-            _notice.value = "لینک معتبر نیست؛ باید با http:// یا https:// شروع بشه."
+            _notice.value = "لینک درست نیست؛ باید با http شروع بشه."
             return
         }
-        _notice.value = "در حال دانلود کانفیگ‌ها از لینک…"
+        _notice.value = "داره دانلود می‌کنه…"
         viewModelScope.launch {
             try {
                 val body = withContext(Dispatchers.IO) { fetchUrl(trimmed) }
                 val parsed = LinkParser.parseSubscriptionBody(body, "")
                 if (parsed.isEmpty()) {
-                    _notice.value = "از این لینک کانفیگ معتبری درنیومد؛ " +
-                        "مطمئن شو لینک مستقیم کانفیگ/اشتراکه."
+                    _notice.value = "از این لینک کانفیگی درنیومد."
                 } else {
                     val added = addImportedProfiles(parsed)
                     _notice.value = "$added کانفیگ از لینک اضافه شد ✅"
                 }
             } catch (e: Exception) {
                 LogStore.log("xray", "Import from URL failed: ${e.message}")
-                _notice.value = "دانلود از لینک ناموفق بود: ${e.message ?: "خطای شبکه"}"
+                _notice.value = "دانلود نشد: ${e.message ?: "خطای شبکه"}"
             }
         }
     }
@@ -609,7 +611,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteAllProfiles() {
         profileStore.deleteAll()
         refreshEffectiveEngine()
-        _notice.value = "همه کانفیگ‌ها حذف شدن؛ موتور خودکار روی Tor رفت."
+        _notice.value = "همه کانفیگ‌ها پاک شدن."
     }
 
     fun pingProfile(profile: Profile) {
@@ -653,7 +655,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ids = ProfileTools.filterGroup(profiles.value, group).map { it.id }.toSet()
         profileStore.deleteMany(ids)
         refreshEffectiveEngine()
-        _notice.value = "${ids.size} کانفیگ حذف شد."
+        _notice.value = "${ids.size} کانفیگ پاک شد."
     }
 
     fun removeDuplicates(group: String) {
@@ -661,12 +663,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             profiles.value, group, selectedProfileId.value
         ).toSet()
         if (ids.isEmpty()) {
-            _notice.value = "کانفیگ تکراری پیدا نشد ✅"
+            _notice.value = "تکراری نداری ✅"
             return
         }
         profileStore.deleteMany(ids)
         refreshEffectiveEngine()
-        _notice.value = "${ids.size} کانفیگ تکراری حذف شد ✅"
+        _notice.value = "${ids.size} تکراری پاک شد ✅"
     }
 
     fun invalidInGroup(group: String): List<Profile> =
@@ -678,7 +680,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteProfiles(ids: Set<String>) {
         profileStore.deleteMany(ids)
         refreshEffectiveEngine()
-        _notice.value = "${ids.size} کانفیگ حذف شد ✅"
+        _notice.value = "${ids.size} کانفیگ پاک شد ✅"
     }
 
     fun exportGroupLinks(group: String): String =
@@ -703,12 +705,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val parsed = LinkParser.parseSubscriptionBody(body, sub.id)
             if (parsed.isEmpty()) {
                 LogStore.log("xray", "Subscription ${sub.name}: no valid configs")
-                if (!silent) _notice.value = "اشتراک «${sub.name}» کانفیگ معتبری نداشت."
+                if (!silent) _notice.value = "«${sub.name}» کانفیگی نداد."
             } else {
                 profileStore.replaceSubscriptionProfiles(sub.id, parsed)
                 LogStore.log("xray", "Subscription ${sub.name}: ${parsed.size} profile(s)")
                 if (!silent) {
-                    _notice.value = "اشتراک «${sub.name}» به‌روز شد: ${parsed.size} کانفیگ ✅"
+                    _notice.value = "«${sub.name}» تازه شد: ${parsed.size} کانفیگ ✅"
                 }
                 if (settings.value.engineMode == EngineMode.TOR) {
                     settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
@@ -718,7 +720,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             LogStore.log("xray", "Subscription update failed: ${e.message}")
             if (!silent) {
-                _notice.value = "به‌روزرسانی اشتراک ناموفق بود: ${e.message ?: "خطای شبکه"}"
+                _notice.value = "تازه نشد: ${e.message ?: "خطای شبکه"}"
             }
         }
     }
@@ -739,13 +741,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreBackup(json: String) {
         val backup = BackupCodec.parse(json)
         if (backup == null) {
-            _notice.value = "فایل بکاپ معتبر نیست؛ فایل JSON بکاپ ALKANG رو انتخاب کن."
+            _notice.value = "این فایل بکاپ ALKANG نیست."
             return
         }
         if (backup.links.isEmpty() && backup.subscriptions.isEmpty() &&
             backup.settings == null
         ) {
-            _notice.value = "داخل بکاپ چیزی برای بازیابی نبود."
+            _notice.value = "تو بکاپ چیزی نیست."
             return
         }
         val parsed = LinkParser.parseMany(backup.links.joinToString("\n"))
@@ -770,12 +772,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "Backup restored: $addedProfiles profile(s), $addedSubs subscription(s), " +
                 "settings=$settingsApplied"
         )
-        _notice.value = "بازیابی انجام شد ✅ $addedProfiles کانفیگ و $addedSubs اشتراک " +
-            "اضافه شد" +
-            (if (settingsApplied) " و تنظیمات اصلی اعمال شد." else ".") +
-            (if (addedSubs > 0)
-                " برای دریافت کانفیگ اشتراک‌ها، «به‌روزرسانی همه اشتراک‌ها» رو بزن."
-            else "")
+        _notice.value = "برگشت ✅ $addedProfiles کانفیگ و $addedSubs اشتراک اضافه شد."
         refreshEffectiveEngine()
     }
 
@@ -840,9 +837,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val result = warpEngine.createNewAccount()
             _warpBusy.value = false
             _notice.value = if (result.isSuccess) {
-                "حساب جدید WARP ساخته شد ✅"
+                "حساب وارپ ساخته شد ✅"
             } else {
-                "ساخت حساب WARP ناموفق بود؛ اینترنت رو چک کن و دوباره تلاش کن."
+                "حساب وارپ ساخته نشد؛ اینترنت رو چک کن."
             }
         }
     }
@@ -853,7 +850,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             warpEngine.deleteAccount()
             _warpBusy.value = false
-            _notice.value = "حساب WARP حذف شد؛ دفعه بعد که وصل بشی حساب تازه ساخته می‌شه."
+            _notice.value = "حساب وارپ پاک شد."
         }
     }
 

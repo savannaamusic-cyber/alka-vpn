@@ -240,7 +240,7 @@ object WarpApi {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                throw IllegalStateException("ثبت WARP ناموفق بود (HTTP $code)")
+                throw IllegalStateException("ساخت حساب وارپ نشد (HTTP $code)")
             }
             return text
         } finally {

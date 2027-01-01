@@ -22,19 +22,19 @@ import java.net.URL
 enum class DpiPreset(val labelFa: String, val descFa: String) {
     AUTO(
         "خودکار (پیشنهادی)",
-        "فقط وقتی نشانه فیلتر دیده بشه روش دورزدن رو فعال می‌کنه؛ برای بیشتر شبکه‌ها"
+        "برای بیشتر شبکه‌ها همین خوبه"
     ),
     SPLIT(
-        "تقسیم بسته (Split)",
-        "درخواست اول رو تکه‌تکه می‌فرسته تا فیلتر نتونه اسم سایت رو بخونه"
+        "Split",
+        "درخواست رو تکه‌تکه می‌فرسته"
     ),
     DISORDER(
-        "بی‌نظم (Disorder)",
-        "تکه‌های درخواست رو برعکس می‌فرسته؛ قوی‌تر از Split، گاهی کندتر"
+        "Disorder",
+        "تکه‌ها رو برعکس می‌فرسته؛ قوی‌تره، گاهی کندتر"
     ),
     FAKE(
-        "بسته جعلی (Fake)",
-        "قبل از درخواست واقعی یه بسته جعلی می‌فرسته تا فیلتر گول بخوره"
+        "Fake",
+        "اول یه بسته جعلی می‌فرسته"
     );
 
     fun args(port: Int): List<String> {
@@ -90,7 +90,7 @@ class DpiEngine(context: Context) : VpnEngine {
                 LogStore.log("dpi", "Connected, test traffic ${latency}ms")
                 AlkaVpnService.updateNotification(
                     appContext, "ALKANG — متصل شد ✅",
-                    "DPI · ${settings.dpiPreset.labelFa}\nآی‌پی عوض نمی‌شه؛ فقط فیلتر DPI دور زده می‌شه",
+                    "DPI · ${settings.dpiPreset.labelFa}\nآی‌پی عوض نشده",
                     connected = true
                 )
             }
@@ -113,12 +113,11 @@ class DpiEngine(context: Context) : VpnEngine {
         val raw = e.message.orEmpty()
         return when {
             raw.contains("مجوز VPN") || raw.contains("TUN") ->
-                "مجوز VPN داده نشد؛ بدون اون تونل ساخته نمی‌شه."
+                "مجوز VPN رو ندادی؛ بدونش وصل نمی‌شه."
             raw.contains("هسته DPI") ->
-                "هسته DPI روی این گوشی اجرا نشد."
+                "DPI روی این گوشی راه نیفتاد."
             else ->
-                "اتصال DPI ناموفق بود. روش دیگه‌ای رو از تنظیمات امتحان کن؛ " +
-                    "اگه شبکه‌ت با آی‌پی بسته شده، DPI جواب نمی‌ده و باید Tor یا WARP یا V2Ray بزنی."
+                "DPI جواب نداد. یه روش دیگه از تنظیمات امتحان کن، مثل وارپ."
         }
     }
 

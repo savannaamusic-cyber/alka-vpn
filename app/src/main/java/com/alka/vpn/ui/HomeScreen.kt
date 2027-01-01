@@ -71,28 +71,28 @@ fun HomeScreen(
         is EngineState.Connected -> "متصل شد ✅"
         EngineState.Connecting -> combinedStep?.let { "در حال اتصال · $it…" } ?: when (effective) {
             EffectiveEngine.TOR ->
-                "در حال اتصال به Tor" + (torMethod?.let { " · روش: $it" } ?: "") + "…"
-            EffectiveEngine.WARP -> "در حال اتصال به WARP ${settings.warpMode.labelFa}…"
-            EffectiveEngine.DPI -> "در حال اتصال DPI…"
+                "داره با Tor وصل می‌شه" + (torMethod?.let { " · $it" } ?: "") + "…"
+            EffectiveEngine.WARP -> "داره با وارپ ${settings.warpMode.labelFa} وصل می‌شه…"
+            EffectiveEngine.DPI -> "داره با DPI وصل می‌شه…"
             EffectiveEngine.XRAY -> "در حال اتصال…"
         }
-        EngineState.Disconnecting -> "در حال قطع…"
-        is EngineState.Error -> "اتصال ناموفق بود"
+        EngineState.Disconnecting -> "داره قطع می‌شه…"
+        is EngineState.Error -> "وصل نشد"
         EngineState.Disconnected -> "وصل نیستی"
     }
     val methodLabel = when {
         settings.combinedMode && combinedStep != null -> combinedStep!!
-        settings.combinedMode -> "ترکیبی (خودکار)"
+        settings.combinedMode -> "ترکیبی"
         settings.engineMode == EngineMode.AUTO && effective == EffectiveEngine.XRAY &&
             selectedProfile != null ->
             "خودکار · ${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
         settings.engineMode == EngineMode.AUTO && autoTor -> "خودکار · Tor"
         effective == EffectiveEngine.XRAY && selectedProfile != null ->
             "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
-        effective == EffectiveEngine.WARP -> "Cloudflare WARP · ${settings.warpMode.labelFa}"
+        effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
         effective == EffectiveEngine.DPI -> "DPI · ${settings.dpiPreset.labelFa}"
-        autoTor -> "Tor (خودکار — کانفیگی نیست)" + (torMethod?.let { " · $it" } ?: "")
-        else -> "Tor (رایگان)" + (torMethod?.let { " · $it" } ?: "")
+        autoTor -> "Tor (کانفیگ نداری)" + (torMethod?.let { " · $it" } ?: "")
+        else -> "Tor" + (torMethod?.let { " · $it" } ?: "")
     }
     val server = connected?.server
     val locationText = when {
@@ -102,9 +102,9 @@ fun HomeScreen(
             "${server.flagEmoji} $place".trim() + (server.ip?.let { " · IP: $it" } ?: "")
         }
         effective == EffectiveEngine.DPI && connected != null ->
-            "آی‌پی خودت (DPI آی‌پی رو عوض نمی‌کنه)"
-        connected != null -> "در حال تشخیص…"
-        else -> "بعد از اتصال مشخص می‌شود"
+            "آی‌پی خودت — DPI عوضش نمی‌کنه"
+        connected != null -> "داره پیدا می‌کنه…"
+        else -> "بعد از وصل‌شدن معلوم می‌شه"
     }
 
     Column(
@@ -167,7 +167,7 @@ fun HomeScreen(
         Spacer(Modifier.height(18.dp))
 
         Text(
-            "روش اتصال: $methodLabel",
+            "روش: $methodLabel",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -180,7 +180,7 @@ fun HomeScreen(
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         )
         Text(
-            "لوکیشن خروجی: $locationText",
+            "لوکیشن: $locationText",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -200,10 +200,10 @@ fun HomeScreen(
                 if (speedTesting) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("در حال بررسی سرعت…", fontWeight = FontWeight.Bold)
+                    Text("داره سرعت رو می‌سنجه…", fontWeight = FontWeight.Bold)
                 } else {
                     Text(
-                        "بررسی سرعت" + (speedMbps?.let { " · %.1f Mbps".format(it) } ?: ""),
+                        "تست سرعت" + (speedMbps?.let { " · %.1f Mbps".format(it) } ?: ""),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -212,7 +212,7 @@ fun HomeScreen(
             selectedProfile == null
         ) {
             TextButton(onClick = onOpenConfigs) {
-                Text("افزودن کانفیگ V2Ray", fontWeight = FontWeight.Bold)
+                Text("کانفیگ اضافه کن", fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(12.dp))

@@ -212,7 +212,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 }
                 if (decoded.isNullOrBlank()) {
                     vm.showNotice(
-                        "کد QR توی این تصویر پیدا نشد؛ تصویر واضح‌تر و کاملِ کد رو انتخاب کن."
+                        "QR تو این عکس نیست؛ یه عکس واضح‌تر بده."
                     )
                 } else {
                     vm.importScannedText(decoded)
@@ -227,7 +227,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             scope.launch {
                 val text = readUriText(uri)
                 if (text.isNullOrBlank()) {
-                    vm.showNotice("فایل خونده نشد یا خالیه؛ فایل متنی لینک‌های کانفیگ رو انتخاب کن.")
+                    vm.showNotice("این فایل خونده نشد؛ فایل کانفیگ رو انتخاب کن.")
                 } else {
                     vm.importFileText(text)
                 }
@@ -251,7 +251,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         "بکاپ ذخیره شد ✅ (${profiles.size} کانفیگ، " +
                             "${subscriptions.size} اشتراک و تنظیمات اصلی)"
                     } else {
-                        "ذخیره بکاپ ناموفق بود؛ یه جای دیگه رو انتخاب کن."
+                        "بکاپ ذخیره نشد؛ یه جای دیگه رو امتحان کن."
                     }
                 )
             }
@@ -264,7 +264,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             scope.launch {
                 val text = readUriText(uri)
                 if (text.isNullOrBlank()) {
-                    vm.showNotice("فایل بکاپ خونده نشد یا خالیه.")
+                    vm.showNotice("این فایل بکاپ نیست یا خالیه.")
                 } else {
                     vm.restoreBackup(text)
                 }
@@ -279,7 +279,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "فایل کانفیگ",
+                "کانفیگ‌ها",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -299,7 +299,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 }
                 DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("واردکردن از کلیپ‌بورد") },
+                        text = { Text("از کلیپ‌بورد") },
                         leadingIcon = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
                         onClick = {
                             addMenuOpen = false
@@ -308,22 +308,22 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                             val text = clipboard?.primaryClip
                                 ?.takeIf { it.itemCount > 0 }
                                 ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                            if (text.isBlank()) vm.showNotice("کلیپ‌بورد خالیه؛ اول لینک کانفیگ رو کپی کن.")
+                            if (text.isBlank()) vm.showNotice("کلیپ‌بورد خالیه؛ اول لینک رو کپی کن.")
                             else vm.importLinks(text)
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("واردکردن دستی لینک") },
+                        text = { Text("لینک رو خودم می‌نویسم") },
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = { addMenuOpen = false; showManualImport = true }
                     )
                     DropdownMenuItem(
-                        text = { Text("افزودن اشتراک (Subscription)") },
+                        text = { Text("اشتراک اضافه کن") },
                         leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                         onClick = { addMenuOpen = false; showSubscriptionDialog = true }
                     )
                     DropdownMenuItem(
-                        text = { Text("اسکن QR با دوربین") },
+                        text = { Text("QR با دوربین") },
                         leadingIcon = {
                             Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
                         },
@@ -332,7 +332,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                             scanLauncher.launch(
                                 ScanOptions().apply {
                                     setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                    setPrompt("کد QR کانفیگ یا اشتراک رو جلوی دوربین بگیر")
+                                    setPrompt("QR رو بگیر جلوی دوربین")
                                     setBeepEnabled(false)
                                     setOrientationLocked(true)
                                     setBarcodeImageEnabled(false)
@@ -341,7 +341,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("ایمپورت QR از تصویر") },
+                        text = { Text("QR از عکس") },
                         leadingIcon = {
                             Icon(Icons.Filled.PhotoLibrary, contentDescription = null)
                         },
@@ -351,7 +351,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("ایمپورت از فایل") },
+                        text = { Text("از فایل") },
                         leadingIcon = {
                             Icon(Icons.Filled.FolderOpen, contentDescription = null)
                         },
@@ -361,7 +361,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("ایمپورت از لینک (URL)") },
+                        text = { Text("از لینک") },
                         leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
                         onClick = { addMenuOpen = false; showImportUrlDialog = true }
                     )
@@ -373,24 +373,24 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 }
                 DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("راه‌اندازی مجدد خدمات") },
+                        text = { Text("از اول راه بنداز") },
                         leadingIcon = { Icon(Icons.Filled.RestartAlt, contentDescription = null) },
                         onClick = { toolsOpen = false; vm.restartService() }
                     )
                     DropdownMenuItem(
-                        text = { Text("حذف تمام کانفیگ‌های گروه فعلی") },
+                        text = { Text("همه کانفیگ‌های این گروه رو پاک کن") },
                         leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = { toolsOpen = false; confirmDeleteGroup = true }
                     )
                     DropdownMenuItem(
-                        text = { Text("حذف کانفیگ‌های تکراری گروه فعلی") },
+                        text = { Text("تکراری‌ها رو پاک کن") },
                         leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = { toolsOpen = false; vm.removeDuplicates(group) }
                     )
                     DropdownMenuItem(
-                        text = { Text("حذف کانفیگ‌های نامعتبر گروه فعلی (بر اساس آخرین تست)") },
+                        text = { Text("خراب‌ها رو پاک کن (از روی تست قبلی)") },
                         leadingIcon = { Icon(Icons.Filled.NetworkPing, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = {
@@ -398,14 +398,13 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                             val failed = vm.invalidInGroup(group)
                             if (failed.isEmpty()) {
                                 vm.showNotice(
-                                    "نامعتبر ذخیره‌شده‌ای نیست؛ اول «آزمایش تأخیر واقعی» " +
-                                        "رو بزن تا نامعتبرها مشخص بشن."
+                                    "هنوز معلوم نیست کدوما خرابن؛ اول «تست پینگ همه» رو بزن."
                                 )
                             } else invalidCandidates = failed
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("صادر کردن کانفیگ‌ها به کلیپ‌بورد") },
+                        text = { Text("همه رو کپی کن") },
                         leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = {
@@ -415,7 +414,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("بکاپ کانفیگ‌ها") },
+                        text = { Text("بکاپ بگیر") },
                         leadingIcon = { Icon(Icons.Filled.Backup, contentDescription = null) },
                         onClick = {
                             toolsOpen = false
@@ -423,7 +422,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("بازیابی از بکاپ") },
+                        text = { Text("از بکاپ برگردون") },
                         leadingIcon = { Icon(Icons.Filled.Restore, contentDescription = null) },
                         onClick = {
                             toolsOpen = false
@@ -431,7 +430,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("یافتن پیکربندی انتخاب‌شده") },
+                        text = { Text("کانفیگ انتخابی رو نشون بده") },
                         leadingIcon = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
                         enabled = selectedProfile != null,
                         onClick = {
@@ -452,7 +451,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("مرتب‌سازی بر اساس نتایج آزمایش") },
+                        text = { Text("چیدن بر اساس پینگ") },
                         leadingIcon = { Icon(Icons.Filled.Sort, contentDescription = null) },
                         onClick = {
                             toolsOpen = false
@@ -461,7 +460,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("مرتب‌سازی بر اساس نام") },
+                        text = { Text("چیدن بر اساس اسم") },
                         leadingIcon = {
                             Icon(Icons.Filled.SortByAlpha, contentDescription = null)
                         },
@@ -472,19 +471,19 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("آزمایش تأخیر TCP (TCPing)") },
+                        text = { Text("تست TCP") },
                         leadingIcon = { Icon(Icons.Filled.Timer, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = { toolsOpen = false; vm.tcpPingGroup(group) }
                     )
                     DropdownMenuItem(
-                        text = { Text("آزمایش تأخیر واقعی") },
+                        text = { Text("تست پینگ") },
                         leadingIcon = { Icon(Icons.Filled.NetworkPing, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = { toolsOpen = false; vm.pingGroup(group) }
                     )
                     DropdownMenuItem(
-                        text = { Text("به‌روزرسانی گروه فعلی اشتراک") },
+                        text = { Text("این اشتراک رو تازه کن") },
                         leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                         enabled = subscriptions.any { it.id == group },
                         onClick = {
@@ -494,7 +493,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("به‌روزرسانی همه اشتراک‌ها") },
+                        text = { Text("همه اشتراک‌ها رو تازه کن") },
                         leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                         enabled = subscriptions.isNotEmpty(),
                         onClick = { toolsOpen = false; vm.updateAllSubscriptions() }
@@ -543,7 +542,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 singleLine = true,
-                placeholder = { Text("جستجوی سرور…") },
+                placeholder = { Text("بگرد…") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -565,24 +564,24 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         Text("🌐", style = MaterialTheme.typography.headlineLarge)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            if (profiles.isEmpty()) "هنوز کانفیگ V2Ray نداری"
-                            else "کانفیگی در این گروه/جستجو نیست",
+                            if (profiles.isEmpty()) "کانفیگ نداری"
+                            else "اینجا چیزی نیست",
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             if (profiles.isEmpty())
-                                "تا وقتی کانفیگ اضافه نکنی، ALKANG خودکار با Tor رایگان وصل می‌شه. " +
-                                    "با دکمه + لینک vless/vmess/trojan/ss یا اشتراک اضافه کن."
-                            else "گروه یا عبارت جستجو رو عوض کن.",
+                                "اشکالی نداره؛ بدون کانفیگ هم با Tor و وارپ وصل می‌شی. " +
+                                    "اگه کانفیگ داری با + اضافه‌اش کن."
+                            else "یه گروه دیگه رو ببین.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (profiles.isEmpty() && autoTor) {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "موتور فعلی: Tor (خودکار — کانفیگی نیست)",
+                                "الان با Tor وصل می‌شه",
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -638,11 +637,11 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     when {
-                        connected -> "متصل است"
-                        connecting -> "در حال اتصال… (برای لغو بزن)"
-                        state is EngineState.Disconnecting -> "در حال قطع…"
-                        state is EngineState.Error -> "اتصال ناموفق بود"
-                        else -> "متصل نیست"
+                        connected -> "وصله"
+                        connecting -> "داره وصل می‌شه… (بزن تا لغو شه)"
+                        state is EngineState.Disconnecting -> "داره قطع می‌شه…"
+                        state is EngineState.Error -> "وصل نشد"
+                        else -> "وصل نیست"
                     },
                     fontWeight = FontWeight.Bold,
                     color = when {
@@ -654,12 +653,12 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 )
                 Text(
                     when {
-                        effective == EffectiveEngine.WARP -> "Cloudflare WARP (رایگان)"
-                        effective == EffectiveEngine.DPI -> "DPI (دورزدن فیلتر)"
+                        effective == EffectiveEngine.WARP -> "وارپ"
+                        effective == EffectiveEngine.DPI -> "DPI"
                         selectedProfile != null ->
                             "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
-                        autoTor -> "Tor (خودکار — کانفیگی نیست)"
-                        else -> "Tor (رایگان)"
+                        autoTor -> "Tor (کانفیگ نداری)"
+                        else -> "Tor"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -696,11 +695,11 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showManualImport = false },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("واردکردن دستی کانفیگ", fontWeight = FontWeight.Bold) },
+            title = { Text("کانفیگ اضافه کن", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
-                        "یک یا چند لینک vless:// vmess:// trojan:// ss:// رو بچسبون (هر خط یک کانفیگ).",
+                        "لینک کانفیگ رو بچسبون؛ هر خط یکی.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -737,12 +736,11 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showImportUrlDialog = false },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("ایمپورت از لینک", fontWeight = FontWeight.Bold) },
+            title = { Text("از لینک بیار", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
-                        "لینک مستقیم فایل کانفیگ یا اشتراک رو وارد کن؛ دانلود می‌شه و " +
-                            "همه لینک‌های کانفیگ داخلش اضافه می‌شن.",
+                        "لینک رو بده، خودش دانلود می‌کنه و کانفیگ‌ها رو اضافه می‌کنه.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -771,7 +769,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(50)
-                ) { Text("دانلود و ایمپورت", fontWeight = FontWeight.Bold) }
+                ) { Text("بیار", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showImportUrlDialog = false }) { Text("لغو") }
@@ -809,14 +807,13 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "با اسکن این کد، همین کانفیگ به ALKANG یا v2rayNG اضافه می‌شه.",
+                            "هرکی اینو اسکن کنه همین کانفیگ رو می‌گیره.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         Text(
-                            "ساخت کد QR برای این کانفیگ ممکن نشد (لینکش خیلی بلنده)؛ " +
-                                "متن لینک رو اشتراک بذار.",
+                            "لینکش خیلی بلنده، QR نمی‌شه؛ خود لینک رو بفرست.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -849,7 +846,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(50)
-                ) { Text("اشتراک‌گذاری متن لینک", fontWeight = FontWeight.Bold) }
+                ) { Text("لینک رو بفرست", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { qrTarget = null }) { Text("بستن") }
@@ -863,12 +860,12 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showSubscriptionDialog = false },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("افزودن اشتراک", fontWeight = FontWeight.Bold) },
+            title = { Text("اشتراک اضافه کن", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = name, onValueChange = { name = it },
-                        label = { Text("نام اشتراک") }, singleLine = true,
+                        label = { Text("اسمش") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
                     )
                     Spacer(Modifier.height(10.dp))
@@ -892,7 +889,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(50)
-                ) { Text("افزودن و دریافت", fontWeight = FontWeight.Bold) }
+                ) { Text("اضافه کن", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showSubscriptionDialog = false }) { Text("لغو") }
@@ -909,7 +906,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (subscriptions.isEmpty()) {
                         Text(
-                            "اشتراکی نداری. با دکمه + اشتراک اضافه کن.",
+                            "اشتراک نداری."
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -954,8 +951,8 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("حذف کانفیگ", fontWeight = FontWeight.Bold) },
-            text = { Text("کانفیگ «${profile.name}» حذف شود؟") },
+            title = { Text("پاکش کنم؟", fontWeight = FontWeight.Bold) },
+            text = { Text("«${profile.name}» پاک بشه؟") },
             confirmButton = {
                 Button(
                     onClick = { vm.deleteProfile(profile.id); deleteTarget = null },
@@ -975,10 +972,10 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDeleteGroup = false },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("حذف کانفیگ‌های گروه فعلی", fontWeight = FontWeight.Bold) },
+            title = { Text("همه رو پاک کنم؟", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "همه ${groupProfiles.size} کانفیگ گروه «$groupName» حذف می‌شن. ادامه می‌دی؟"
+                    "هر ${groupProfiles.size} کانفیگ «$groupName» پاک می‌شن. مطمئنی؟"
                 )
             },
             confirmButton = {
@@ -1000,11 +997,10 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         AlertDialog(
             onDismissRequest = { invalidCandidates = null },
             shape = RoundedCornerShape(24.dp),
-            title = { Text("کانفیگ‌های نامعتبر", fontWeight = FontWeight.Bold) },
+            title = { Text("کانفیگ‌های خراب", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "بر اساس آخرین آزمایش تأخیر واقعی، ${failed.size} کانفیگ " +
-                        "پاسخ ندادن و نامعتبرن. حذف بشن؟"
+                    "تست قبلی گفت ${failed.size} کانفیگ جواب نمی‌دن. پاکشون کنم؟"
                 )
             },
             confirmButton = {
@@ -1113,7 +1109,7 @@ private fun ServerRow(
                         color = MaterialTheme.colorScheme.primary
                     )
                     pingMs != null -> Text(
-                        if (pingMs >= 0) "${pingMs}ms" else "ناموفق",
+                        if (pingMs >= 0) "${pingMs}ms" else "جواب نداد",
                         fontWeight = FontWeight.ExtraBold,
                         color = pingColor(pingMs),
                         style = MaterialTheme.typography.bodyMedium
@@ -1131,7 +1127,7 @@ private fun ServerRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     tcpMs != null -> Text(
-                        if (tcpMs >= 0) "TCP ${tcpMs}ms" else "TCP ناموفق",
+                        if (tcpMs >= 0) "TCP ${tcpMs}ms" else "TCP جواب نداد",
                         style = MaterialTheme.typography.bodySmall,
                         color = pingColor(tcpMs)
                     )
@@ -1143,27 +1139,27 @@ private fun ServerRow(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("آزمایش تأخیر واقعی") },
+                        text = { Text("تست پینگ") },
                         leadingIcon = { Icon(Icons.Filled.NetworkPing, contentDescription = null) },
                         onClick = { menuOpen = false; onPing() }
                     )
                     DropdownMenuItem(
-                        text = { Text("آزمایش تأخیر TCP (TCPing)") },
+                        text = { Text("تست TCP") },
                         leadingIcon = { Icon(Icons.Filled.Timer, contentDescription = null) },
                         onClick = { menuOpen = false; onTcpPing() }
                     )
                     DropdownMenuItem(
-                        text = { Text("مشاهده / ویرایش") },
+                        text = { Text("ویرایش") },
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = { menuOpen = false; onEdit() }
                     )
                     DropdownMenuItem(
-                        text = { Text("کپی لینک کانفیگ") },
+                        text = { Text("لینکش رو کپی کن") },
                         leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                         onClick = { menuOpen = false; onCopy() }
                     )
                     DropdownMenuItem(
-                        text = { Text("اشتراک‌گذاری لینک") },
+                        text = { Text("لینکش رو بفرست") },
                         leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                         onClick = { menuOpen = false; onShare() }
                     )
@@ -1223,7 +1219,7 @@ private fun EditProfileDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        title = { Text("جزئیات کانفیگ", fontWeight = FontWeight.Bold) },
+        title = { Text("کانفیگ", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
@@ -1232,8 +1228,8 @@ private fun EditProfileDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(8.dp))
-                Field("نام", name, { name = it }, ltr = false)
-                Field("آدرس سرور", address, { address = it.trim() })
+                Field("اسم", name, { name = it }, ltr = false)
+                Field("آدرس", address, { address = it.trim() })
                 Field("پورت", port, { port = it.filter { c -> c.isDigit() }.take(5) })
                 Field(
                     if (profile.protocol.name == "TROJAN" || profile.protocol.name == "SHADOWSOCKS")

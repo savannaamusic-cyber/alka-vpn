@@ -46,7 +46,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         val profile = profileStore.selected()
         if (profile == null) {
 
-            fail("کانفیگ V2Ray انتخاب نشده است.")
+            fail("کانفیگی انتخاب نکردی.")
             return
         }
         activeOptions = optionsFrom(settings)
@@ -101,15 +101,15 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         val raw = e.message.orEmpty()
         return when {
             e is ConnectTimeout || raw.contains("timed out", true) ->
-                "سرور در ${timeoutSec} ثانیه پاسخ نداد. سرور دیگری رو امتحان کن یا پینگش رو بگیر."
+                "سرور جواب نداد. یه سرور دیگه رو امتحان کن."
             raw.contains("config error", true) || raw.contains("failed to parse", true) ->
-                "کانفیگ این سرور با هسته سازگار نیست. کانفیگ رو دوباره وارد کن یا سرور دیگری انتخاب کن."
+                "این کانفیگ خرابه؛ دوباره واردش کن یا یه سرور دیگه بزن."
             raw.contains("مجوز VPN") || raw.contains("TUN") ->
-                "مجوز VPN داده نشد؛ بدون اون تونل ساخته نمی‌شه."
+                "مجوز VPN رو ندادی؛ بدونش وصل نمی‌شه."
             raw.contains("پاسخ نداد") ->
-                "سرور پاسخ نداد؛ ممکنه خاموش یا فیلتر شده باشه. پینگش رو از «کانفیگ‌ها» بگیر."
+                "سرور جواب نداد؛ شاید خاموشه یا فیلتر شده."
             else ->
-                "اتصال V2Ray ناموفق بود. اینترنت و کانفیگ سرور رو چک کن و دوباره تلاش کن."
+                "وصل نشد. اینترنت و کانفیگ رو چک کن و دوباره بزن."
         }
     }
 
@@ -254,7 +254,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         if (exit != null) {
             val place = listOfNotNull(exit.country, exit.city).joinToString("، ")
             if (place.isNotBlank()) parts += "${exit.flagEmoji} $place".trim()
-            parts += "IP خروجی: ${exit.ip}"
+            parts += "آی‌پی: ${exit.ip}"
         }
         if (delayMs != null) parts += "پینگ: ${delayMs}ms"
         AlkaVpnService.updateNotification(

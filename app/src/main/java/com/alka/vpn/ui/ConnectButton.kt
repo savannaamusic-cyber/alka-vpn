@@ -120,8 +120,8 @@ fun PowerConnectButton(
     val label = when (state) {
         is EngineState.Connected -> "قطع کن"
         EngineState.Connecting -> "لغو"
-        EngineState.Disconnecting -> "در حال قطع…"
-        is EngineState.Error -> "تلاش دوباره"
+        EngineState.Disconnecting -> "داره قطع می‌شه…"
+        is EngineState.Error -> "دوباره بزن"
         EngineState.Disconnected -> "وصل شو"
     }
 

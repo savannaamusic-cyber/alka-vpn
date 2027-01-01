@@ -164,7 +164,7 @@ fun AdvancedScreen(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        ScreenHeader("تنظیمات پیشرفته", onBack)
+        ScreenHeader("پیشرفته", onBack)
         Spacer(Modifier.height(12.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
@@ -172,9 +172,9 @@ fun AdvancedScreen(
                 Text("شبکه", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 Text("نوع اتصال: ${NetworkMonitor.transportName(context)}", color = MaterialTheme.colorScheme.onSurface)
-                Text("IPv4: ${ip.ipv4 ?: "تخصیص نیافته"}", color = MaterialTheme.colorScheme.onSurface)
-                Text("IPv6: ${ip.ipv6 ?: "تخصیص نیافته"}", color = MaterialTheme.colorScheme.onSurface)
-                Text("رابط شبکه: ${ip.interfaceName ?: "—"}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text("IPv4: ${ip.ipv4 ?: "نداره"}", color = MaterialTheme.colorScheme.onSurface)
+                Text("IPv6: ${ip.ipv6 ?: "نداره"}", color = MaterialTheme.colorScheme.onSurface)
+                Text("شبکه: ${ip.interfaceName ?: "—"}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -191,7 +191,7 @@ fun AdvancedScreen(
             },
             label = "MTU (۱۲۸۰ تا ۱۵۰۰)",
             isError = !mtuValid,
-            supportingText = if (!mtuValid) "مقدار MTU باید بین ۱۲۸۰ تا ۱۵۰۰ باشد" else "روی رابط TUN اعمال می‌شود"
+            supportingText = if (!mtuValid) "بین ۱۲۸۰ تا ۱۵۰۰ باشه" else null
         )
         Spacer(Modifier.height(10.dp))
         val timeoutValue = timeoutText.toIntOrNull()
@@ -209,56 +209,50 @@ fun AdvancedScreen(
             supportingText = if (!timeoutValid) "بین ۵ تا ۱۸۰ ثانیه" else null
         )
         SettingSwitchRow(
-            "اتصال مجدد خودکار", "اتصال دوباره به‌صورت خودکار پس از قطع‌شدن شبکه",
+            "وصل‌شدن دوباره", "اگه قطع شد خودش دوباره وصل می‌شه",
             settings.autoReconnect
         ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
 
-        SectionTitle("هسته Xray و مسیریابی")
+        SectionTitle("کانفیگ و مسیر")
         Text(
-            "این تنظیمات از اتصال بعدی روی کانفیگ V2Ray اعمال می‌شن.",
+            "از دفعه بعد که وصل بشی اثر می‌کنن.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
         SettingSwitchRow(
-            "Mux (چندگانه‌سازی اتصال)",
-            "چند اتصال رو روی یک کانال Xray رد می‌کنه؛ روی بعضی سرورها پایداری " +
-                "بهتر می‌شه و روی بعضی‌ها بدتر. اگه مطمئن نیستی خاموش بذارش.",
+            "Mux",
+            "روی بعضی سرورها خوبه، روی بعضی‌ها بد. مطمئن نیستی خاموشش بذار.",
             settings.muxEnabled
         ) { v -> vm.updateSettings { it.copy(muxEnabled = v) } }
         SettingSwitchRow(
-            "Sniffing (تشخیص دامنه مقصد)",
-            "دامنه واقعی مقصد رو از ترافیک تشخیص می‌ده تا قانون‌های مسیریابی " +
-                "دامنه‌ای دقیق کار کنن؛ خاموش‌کردنش ممکنه اون قانون‌ها رو بی‌اثر کنه.",
+            "Sniffing",
+            "اسم سایت رو پیدا می‌کنه تا قانون‌های مسیر درست کار کنن.",
             settings.sniffingEnabled
         ) { v -> vm.updateSettings { it.copy(sniffingEnabled = v) } }
         SettingSwitchRow(
-            "دور زدن شبکه محلی (Bypass LAN)",
-            "ترافیک شبکه محلی (مثل 192.168.x.x) مستقیم و بیرون تونل می‌ره تا به " +
-                "روتر، پرینتر و دستگاه‌های خونه دسترسی داشته باشی.",
+            "شبکه خونه بیرون VPN بمونه",
+            "تا به روتر و پرینتر و اینا دسترسی داشته باشی.",
             settings.bypassLan
         ) { v -> vm.updateSettings { it.copy(bypassLan = v) } }
         SettingSwitchRow(
-            "IPv6 داخل تونل",
-            "IPv6 رو هم از تونل رد می‌کنه؛ اگه شبکه یا سرور پشتیبانی نکنه، " +
-                "ممکنه بعضی سایت‌ها باز نشن.",
+            "IPv6 هم از VPN رد بشه",
+            "اگه سرور پشتیبانی نکنه بعضی سایت‌ها باز نمی‌شن.",
             settings.ipv6Enabled
         ) { v -> vm.updateSettings { it.copy(ipv6Enabled = v) } }
         SettingSwitchRow(
-            "نادیده‌گرفتن خطای گواهی TLS (Allow Insecure)",
-            "برای همه کانفیگ‌ها خطای گواهی رو نادیده می‌گیره؛ ناامنه و فقط برای " +
-                "سرور خودت با گواهی self-signed مناسبه.",
+            "خطای گواهی رو نادیده بگیر",
+            "ناامنه؛ فقط برای سرور خودت.",
             settings.allowInsecureOverride
         ) { v -> vm.updateSettings { it.copy(allowInsecureOverride = v) } }
         SettingSwitchRow(
-            "به‌روزرسانی خودکار اشتراک‌ها",
-            "هر بار برنامه باز می‌شه، اشتراک‌ها یک‌بار در پس‌زمینه تازه می‌شن.",
+            "اشتراک‌ها خودشون تازه بشن",
+            "هر بار برنامه رو باز کنی.",
             settings.autoUpdateSubs
         ) { v -> vm.updateSettings { it.copy(autoUpdateSubs = v) } }
 
-        SectionTitle("پورت‌های پروکسی محلی")
+        SectionTitle("پورت‌ها")
         Text(
-            "برنامه‌های دیگه می‌تونن به پروکسی محلی روی 127.0.0.1 با این پورت‌ها " +
-                "وصل بشن. تغییر پورت از اتصال بعدی اعمال می‌شه.",
+            "برنامه‌های دیگه می‌تونن از این پورت‌ها وصل بشن.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -280,9 +274,9 @@ fun AdvancedScreen(
             isError = !socksPortValid,
             supportingText = when {
                 socksPortValue == null || socksPortValue !in 1024..65535 ->
-                    "پورت باید عددی بین ۱۰۲۴ تا ۶۵۵۳۵ باشد"
+                    "بین ۱۰۲۴ تا ۶۵۵۳۵ باشه"
                 socksPortValue == settings.httpPort ->
-                    "پورت SOCKS و HTTP نمی‌تونن یکی باشن"
+                    "با پورت HTTP یکی نباشه"
                 else -> "پیش‌فرض: 10808"
             }
         )
@@ -304,35 +298,34 @@ fun AdvancedScreen(
             isError = !httpPortValid,
             supportingText = when {
                 httpPortValue == null || httpPortValue !in 1024..65535 ->
-                    "پورت باید عددی بین ۱۰۲۴ تا ۶۵۵۳۵ باشد"
+                    "بین ۱۰۲۴ تا ۶۵۵۳۵ باشه"
                 httpPortValue == settings.socksPort ->
-                    "پورت HTTP و SOCKS نمی‌تونن یکی باشن"
+                    "با پورت SOCKS یکی نباشه"
                 else -> "پیش‌فرض: 10809"
             }
         )
 
-        SectionTitle("قانون‌های مسیریابی سفارشی")
+        SectionTitle("قانون مسیر")
         Text(
-            "هر خط یک دامنه (مثل example.com)؛ زیردامنه‌هاش هم شامل می‌شن. " +
-                "از اتصال بعدی اعمال می‌شن.",
+            "هر خط یه دامنه، مثل example.com",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
         RoutingDomainsField(
-            label = "دامنه‌های مستقیم (بدون تونل)",
+            label = "این‌ها مستقیم برن",
             value = directDomainsText,
             onValueChange = { directDomainsText = it }
         )
         Spacer(Modifier.height(10.dp))
         RoutingDomainsField(
-            label = "دامنه‌های پروکسی (حتماً از تونل)",
+            label = "این‌ها حتماً از VPN برن",
             value = proxyDomainsText,
             onValueChange = { proxyDomainsText = it }
         )
         Spacer(Modifier.height(10.dp))
         RoutingDomainsField(
-            label = "دامنه‌های مسدود (قطع کامل)",
+            label = "این‌ها کلاً بسته بشن",
             value = blockDomainsText,
             onValueChange = { blockDomainsText = it }
         )
@@ -349,7 +342,7 @@ fun AdvancedScreen(
                 val proxy = normalize(proxyDomainsText)
                 val block = normalize(blockDomainsText)
                 if (direct == null || proxy == null || block == null) {
-                    vm.showNotice("هر خط فقط یک دامنه بدون فاصله باشه؛ مثل example.com")
+                    vm.showNotice("هر خط فقط یه دامنه، بدون فاصله")
                 } else {
                     directDomainsText = direct
                     proxyDomainsText = proxy
@@ -361,7 +354,7 @@ fun AdvancedScreen(
                             routingBlockDomains = block
                         )
                     }
-                    vm.showNotice("قانون‌های مسیریابی ذخیره شد ✅ از اتصال بعدی اعمال می‌شن.")
+                    vm.showNotice("ذخیره شد ✅")
                 }
             },
             colors = ButtonDefaults.buttonColors(
@@ -370,22 +363,22 @@ fun AdvancedScreen(
             ),
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
-        ) { Text("ذخیره قانون‌های مسیریابی", fontWeight = FontWeight.Bold) }
+        ) { Text("ذخیره", fontWeight = FontWeight.Bold) }
 
         SectionTitle("ابزارها")
-        NavRow("تقسیم ترافیک", "انتخاب برنامه‌هایی که از تونل استفاده می‌کنند", onOpenSplit)
-        NavRow("عیب‌یابی شبکه", "اتصال، IP عمومی و زمان پاسخ DNS", onOpenDiagnostics)
-        NavRow("گزارش‌های اتصال", "گزارش رویدادهای داخل برنامه (بدون دادهٔ حساس)", onOpenLogs)
+        NavRow("کدوم برنامه‌ها از VPN رد بشن", "خودت انتخاب کن", onOpenSplit)
+        NavRow("عیب‌یابی", "ببین شبکه‌ات چشه", onOpenDiagnostics)
+        NavRow("گزارش‌ها", "لاگ برنامه", onOpenLogs)
 
         SectionTitle("مجوز VPN")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    if (vpnPermissionGranted) "مجوز VPN داده شده است" else "مجوز VPN هنوز داده نشده است",
+                    if (vpnPermissionGranted) "مجوز رو دادی ✅" else "هنوز مجوز ندادی",
                     fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    "اندروید پیش از ساخت رابط VPN توسط هر برنامه، یک‌بار از شما اجازه می‌گیرد.",
+                    "اندروید یه بار ازت اجازه می‌گیره، همین.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
                 )
                 if (!vpnPermissionGranted) {
@@ -394,22 +387,21 @@ fun AdvancedScreen(
                         onClick = onRequestVpnPermission,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                         shape = RoundedCornerShape(50)
-                    ) { Text("دادن مجوز VPN", fontWeight = FontWeight.Bold) }
+                    ) { Text("مجوز بده", fontWeight = FontWeight.Bold) }
                 }
             }
         }
 
-        SectionTitle("عیب‌یابی TLS")
+        SectionTitle("تست TLS")
         Text(
-            "یک دست‌دهی واقعی TLS با اعتبارسنجی کامل گواهی انجام می‌دهد. " +
-                "آلکا هرگز اعتبارسنجی را دور نمی‌زند و خود را جای دامنه‌ای جا نمی‌زند.",
+            "یه اتصال واقعی TLS می‌زنه و گواهی رو چک می‌کنه.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
         AlkaTextField(
             value = tlsHost,
             onValueChange = { tlsHost = it.trim() },
-            label = "نام میزبان",
+            label = "آدرس سایت",
             isError = tlsHost.isNotEmpty() && !DnsValidation.isValidHostname(tlsHost)
         )
         Spacer(Modifier.height(10.dp))
@@ -430,8 +422,8 @@ fun AdvancedScreen(
         ) {
             if (tlsRunning) {
                 CircularProgressIndicator(color = Color(0xFF04240F), strokeWidth = 3.dp, modifier = Modifier.padding(end = 10.dp))
-                Text("در حال دست‌دهی…", fontWeight = FontWeight.Bold)
-            } else Text("اجرای آزمایش دست‌دهی TLS", fontWeight = FontWeight.Bold)
+                Text("داره تست می‌کنه…", fontWeight = FontWeight.Bold)
+            } else Text("تست کن", fontWeight = FontWeight.Bold)
         }
         tlsResult?.let {
             Spacer(Modifier.height(12.dp))
@@ -479,10 +471,10 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        ScreenHeader("تقسیم ترافیک", onBack)
+        ScreenHeader("کدوم برنامه‌ها", onBack)
         Spacer(Modifier.height(8.dp))
         Text(
-            "هنگام برقراری تونل، روی رابط TUN اعمال می‌شود.",
+            "از دفعه بعد که وصل بشی اثر می‌کنه.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
@@ -498,7 +490,7 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
         }
         Spacer(Modifier.height(12.dp))
-        AlkaTextField(value = query, onValueChange = { query = it }, label = "جست‌وجوی برنامه‌ها")
+        AlkaTextField(value = query, onValueChange = { query = it }, label = "بگرد")
         Spacer(Modifier.height(12.dp))
         if (loading) {
             Row(Modifier.fillMaxWidth(), Arrangement.Center) {
@@ -562,7 +554,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        ScreenHeader("عیب‌یابی شبکه", onBack)
+        ScreenHeader("عیب‌یابی", onBack)
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = {
@@ -570,14 +562,14 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 running = true
                 scope.launch {
                     val out = mutableListOf<Pair<String, String>>()
-                    out += "اتصال به اینترنت" to if (NetworkMonitor.isOnline(context)) "برقرار" else "قطع"
+                    out += "اینترنت" to if (NetworkMonitor.isOnline(context)) "داره" else "نداره"
                     out += "نوع اتصال" to NetworkMonitor.transportName(context)
                     val ip = NetworkMonitor.ipStatus()
-                    out += "IPv4" to (ip.ipv4 ?: "تخصیص نیافته")
-                    out += "IPv6" to (ip.ipv6 ?: "تخصیص نیافته")
-                    out += "رابط شبکه" to (ip.interfaceName ?: "—")
+                    out += "IPv4" to (ip.ipv4 ?: "نداره")
+                    out += "IPv6" to (ip.ipv6 ?: "نداره")
+                    out += "شبکه" to (ip.interfaceName ?: "—")
                     results = out.toList()
-                    out += "IP عمومی" to NetworkMonitor.publicIp()
+                    out += "آی‌پی تو" to NetworkMonitor.publicIp()
                     results = out.toList()
                     val dns = NetworkMonitor.resolveHost("example.com")
                     out += "DNS ‏(example.com)" to if (dns.ok) "${dns.detail} · ${dns.latencyMs} میلی‌ثانیه" else dns.detail
@@ -591,11 +583,11 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Icon(Icons.Filled.NetworkCheck, null, modifier = Modifier.padding(end = 8.dp))
-            Text(if (running) "در حال اجرا…" else "اجرای همهٔ بررسی‌ها", fontWeight = FontWeight.Bold)
+            Text(if (running) "داره چک می‌کنه…" else "همه رو چک کن", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(16.dp))
         if (results.isEmpty() && !running) {
-            Text("هنوز نتیجه‌ای نیست. بررسی‌ها را اجرا کنید تا دادهٔ واقعی شبکه را ببینید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("هنوز چیزی چک نشده.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         results.forEach { (name, value) ->
             GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -623,13 +615,13 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, LogStore.asText())
                     }
-                    context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری گزارش‌ها"))
+                    context.startActivity(Intent.createChooser(send, "بفرست"))
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 shape = RoundedCornerShape(50)
             ) {
                 Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.padding(end = 6.dp))
-                Text("اشتراک‌گذاری", fontWeight = FontWeight.Bold)
+                Text("بفرست", fontWeight = FontWeight.Bold)
             }
             androidx.compose.material3.OutlinedButton(
                 onClick = { LogStore.clear() },
@@ -638,7 +630,7 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         if (logs.isEmpty()) {
-            Text("هنوز گزارشی ثبت نشده است.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("هنوز لاگی نیست.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(logs.reversed()) { line ->

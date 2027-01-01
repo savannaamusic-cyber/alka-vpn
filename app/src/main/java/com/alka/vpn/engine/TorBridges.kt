@@ -2,24 +2,24 @@ package com.alka.vpn.engine
 
 enum class TorConnectMode(val labelFa: String, val descFa: String) {
     AUTO_CDN(
-        "CDN و پل (خودکار)",
-        "اول مستقیم، اگه نشد Snowflake و بعد obfs4؛ حداکثر حدود ۲٫۵ دقیقه"
+        "خودکار",
+        "اول مستقیم، نشد Snowflake، نشد obfs4"
     ),
     DIRECT(
         "مستقیم",
-        "بدون پل؛ سریع‌تر، ولی اگه Tor فیلتر باشه وصل نمی‌شه"
+        "بدون پل؛ سریع‌تره"
     ),
     SNOWFLAKE(
         "Snowflake",
-        "از داوطلب‌های موقت رد می‌شه و شبیه تماس تصویری دیده می‌شه"
+        "شبیه تماس تصویری دیده می‌شه"
     ),
     OBFS4(
         "obfs4",
-        "پل‌های داخلی Tor؛ ترافیک شبیه داده تصادفی دیده می‌شه"
+        "پل‌های آماده Tor"
     ),
     MANUAL(
         "پل دستی",
-        "خط پل خودت رو وارد کن (obfs4 / Snowflake / پل ساده)"
+        "پل خودت رو وارد کن"
     )
 }
 
@@ -135,7 +135,7 @@ object TorBridges {
     fun parseManual(text: String): BridgeParseResult {
         val rawLines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (rawLines.isEmpty()) {
-            return BridgeParseResult(emptyList(), "هیچ خط پلی وارد نشده.")
+            return BridgeParseResult(emptyList(), "پلی وارد نکردی.")
         }
         val out = mutableListOf<String>()
         for ((index, raw) in rawLines.withIndex()) {
@@ -144,7 +144,7 @@ object TorBridges {
             if (transport == "webtunnel" || transport == "meek" || transport == "meek_lite") {
                 return BridgeParseResult(
                     emptyList(),
-                    "خط ${index + 1}: پل $transport توی ALKANG پشتیبانی نمی‌شه؛ " +
+                    "خط ${index + 1}: پل $transport کار نمی‌کنه؛ " +
                         "پل obfs4 یا Snowflake وارد کن."
                 )
             }
@@ -154,20 +154,20 @@ object TorBridges {
             if (addr == null || !isValidAddrPort(addr)) {
                 return BridgeParseResult(
                     emptyList(),
-                    "خط ${index + 1} درست نیست؛ قالب پل: obfs4 آی‌پی:پورت اثر‌انگشت cert=... iat-mode=0"
+                    "خط ${index + 1} درست نیست؛ مثل نمونه بنویسش"
                 )
             }
             val fingerprint = parts.getOrNull(addrIndex + 1)
             if (fingerprint == null || !fingerprint.matches(Regex("[0-9A-Fa-f]{40}"))) {
                 return BridgeParseResult(
                     emptyList(),
-                    "خط ${index + 1}: اثر‌انگشت پل (۴۰ حرف هگز) پیدا نشد."
+                    "خط ${index + 1}: اثر‌انگشت پل نیست."
                 )
             }
             if (transport == "obfs4" && parts.none { it.startsWith("cert=") }) {
                 return BridgeParseResult(
                     emptyList(),
-                    "خط ${index + 1}: پل obfs4 باید cert= داشته باشه."
+                    "خط ${index + 1}: cert= نداره."
                 )
             }
             out += line
