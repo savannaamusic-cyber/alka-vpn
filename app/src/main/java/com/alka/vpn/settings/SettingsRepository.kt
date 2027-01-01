@@ -11,9 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class DnsMode { AUTO, CUSTOM, DOH, DOT }
 enum class SplitMode { OFF, INCLUDE, EXCLUDE }
 
-enum class EngineMode { AUTO, TOR, XRAY, WARP, DPI, OPENVPN }
+enum class EngineMode { AUTO, TOR, XRAY, WARP, DPI }
 
-enum class EffectiveEngine { TOR, XRAY, WARP, DPI, OPENVPN }
+enum class EffectiveEngine { TOR, XRAY, WARP, DPI }
 
 enum class WarpMode(val labelFa: String) {
     AUTO("خودکار"),
@@ -27,7 +27,6 @@ object EngineResolver {
         EngineMode.TOR -> EffectiveEngine.TOR
         EngineMode.WARP -> EffectiveEngine.WARP
         EngineMode.DPI -> EffectiveEngine.DPI
-        EngineMode.OPENVPN -> EffectiveEngine.OPENVPN
         EngineMode.AUTO, EngineMode.XRAY ->
             if (hasSelectedProfile) EffectiveEngine.XRAY else EffectiveEngine.TOR
     }

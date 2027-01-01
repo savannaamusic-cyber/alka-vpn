@@ -14,10 +14,6 @@ import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.SpeedTest
 import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.engine.DpiEngine
-import com.alka.vpn.engine.OpenVpnEngine
-import com.alka.vpn.engine.OvpnConfig
-import com.alka.vpn.engine.OvpnProfile
-import com.alka.vpn.engine.OvpnProfileStore
 import com.alka.vpn.engine.TorEngine
 import com.alka.vpn.engine.WarpAccount
 import com.alka.vpn.engine.WarpEngine
@@ -68,13 +64,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val warpStore = WarpStore(app)
     private val warpEngine = WarpEngine(app, warpStore)
     private val dpiEngine = DpiEngine(app)
-    val ovpnStore = OvpnProfileStore(app)
-    val ovpnProfiles: StateFlow<List<OvpnProfile>> = ovpnStore.profiles
-    val selectedOvpnId: StateFlow<String?> = ovpnStore.selectedId
-    private val openVpnEngine = OpenVpnEngine(app, ovpnStore)
-
-    private val _pendingOvpnAuth = MutableStateFlow<OvpnProfile?>(null)
-    val pendingOvpnAuth: StateFlow<OvpnProfile?> = _pendingOvpnAuth.asStateFlow()
 
     val warpAccount: StateFlow<WarpAccount?> = warpStore.account
     private val _warpBusy = MutableStateFlow(false)
@@ -91,7 +80,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             EffectiveEngine.XRAY -> xrayEngine
             EffectiveEngine.WARP -> warpEngine
             EffectiveEngine.DPI -> dpiEngine
-            EffectiveEngine.OPENVPN -> openVpnEngine
             EffectiveEngine.TOR -> torEngine
         }
 
@@ -193,11 +181,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dpiEngine.state.collect {
                 if (_effectiveEngine.value == EffectiveEngine.DPI) _engineState.value = it
-            }
-        }
-        viewModelScope.launch {
-            openVpnEngine.state.collect {
-                if (_effectiveEngine.value == EffectiveEngine.OPENVPN) _engineState.value = it
             }
         }
         viewModelScope.launch {
@@ -304,7 +287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         engineState.value is EngineState.Connected
                     ) {
                         viewModelScope.launch {
-                            delay(3_000)
+                            delay(1_000)
                             if (!wantConnected ||
                                 engineState.value !is EngineState.Connected
                             ) return@launch
@@ -313,7 +296,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 EffectiveEngine.TOR -> torEngine.healthCheck()
                                 EffectiveEngine.WARP -> warpEngine.healthCheck()
                                 EffectiveEngine.DPI -> dpiEngine.healthCheck()
-                                EffectiveEngine.OPENVPN -> openVpnEngine.healthCheck()
                             }
                             if (ok) {
                                 LogStore.log("watchdog", "Network changed, tunnel healthy")
@@ -334,14 +316,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         watchdogJob = viewModelScope.launch {
             var failures = 0
             while (true) {
-                delay(25_000)
+                delay(12_000)
                 if (!wantConnected || engineState.value !is EngineState.Connected) break
                 val ok = when (_effectiveEngine.value) {
                     EffectiveEngine.XRAY -> xrayEngine.healthCheck()
                     EffectiveEngine.TOR -> torEngine.healthCheck()
                     EffectiveEngine.WARP -> warpEngine.healthCheck()
                     EffectiveEngine.DPI -> dpiEngine.healthCheck()
-                    EffectiveEngine.OPENVPN -> openVpnEngine.healthCheck()
                 }
                 if (ok) {
                     failures = 0
@@ -366,7 +347,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (reconnectJob?.isActive == true) return
         reconnectJob = viewModelScope.launch {
             if (delayMs > 0) delay(delayMs)
-            var backoff = 2_000L
+            var backoff = 1_000L
             var attempt = 0
             while (ReconnectPolicy.shouldReconnect(
                     wantConnected, settings.value.autoReconnect,
@@ -383,7 +364,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (engineState.value is EngineState.Connected) break
                 if (!wantConnected) break
                 delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(10_000)
+                backoff = (backoff * 2).coerceAtMost(6_000)
             }
             if (wantConnected && engineState.value !is EngineState.Connected) {
                 wantConnected = false
@@ -397,15 +378,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_speedTesting.value || engineState.value !is EngineState.Connected) return
         _speedTesting.value = true
         viewModelScope.launch {
-            val result = runCatching {
-                when (_effectiveEngine.value) {
-                    EffectiveEngine.OPENVPN -> SpeedTest.downloadMbpsDirect()
-                    EffectiveEngine.TOR -> SpeedTest.downloadMbps(TorEngine.SOCKS_PORT)
-                    EffectiveEngine.DPI -> SpeedTest.downloadMbps(DpiEngine.SOCKS_PORT)
-                    EffectiveEngine.XRAY, EffectiveEngine.WARP ->
-                        SpeedTest.downloadMbps(settings.value.socksPort)
-                }
-            }.getOrNull()
+            val port = when (_effectiveEngine.value) {
+                EffectiveEngine.XRAY, EffectiveEngine.WARP -> settings.value.socksPort
+                EffectiveEngine.TOR -> TorEngine.SOCKS_PORT
+                EffectiveEngine.DPI -> DpiEngine.SOCKS_PORT
+            }
+            val result = runCatching { SpeedTest.downloadMbps(port) }.getOrNull()
             _speedMbps.value = result
             _speedTesting.value = false
             LogStore.log("speed", "Speed test: ${result?.let { "%.1f Mbps".format(it) } ?: "failed"}")
@@ -426,7 +404,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { torEngine.disconnect() }
             runCatching { warpEngine.disconnect() }
             runCatching { dpiEngine.disconnect() }
-            runCatching { openVpnEngine.disconnect() }
             _combinedStep.value = null
             _engineState.value = EngineState.Disconnected
         }
@@ -442,17 +419,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             EngineState.Disconnecting -> manualDisconnect()
             else -> {
-                if (!settings.value.combinedMode &&
-                    settings.value.engineMode == EngineMode.OPENVPN
-                ) {
-                    val profile = ovpnStore.selected()
-                    if (profile != null && profile.needsAuth &&
-                        profile.username.isBlank() && profile.password.isBlank()
-                    ) {
-                        _pendingOvpnAuth.value = profile
-                        return
-                    }
-                }
                 wantConnected = true
                 _speedMbps.value = null
                 _errorMessage.value = null
@@ -507,7 +473,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             runCatching { engine.disconnect() }
             _errorMessage.value = null
-            if (index < steps.lastIndex) delay(600)
+            if (index < steps.lastIndex) delay(250)
         }
         _combinedStep.value = null
         if (wantConnected) {
@@ -516,56 +482,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _errorMessage.value =
                 "همه روش‌ها رو امتحان کرد، هیچ‌کدوم وصل نشد. اینترنت رو چک کن."
         }
-    }
-
-    fun importOpenVpn(fileName: String?, text: String) {
-        val clean = text.trim()
-        if (!OvpnConfig.looksValid(clean)) {
-            _notice.value = "این فایل کانفیگ OpenVPN نیست."
-            return
-        }
-        val profile = ovpnStore.add(
-            OvpnProfile(name = OvpnConfig.displayName(fileName, clean), config = clean)
-        )
-        settingsRepo.update {
-            it.copy(engineMode = EngineMode.OPENVPN, combinedMode = false)
-        }
-        refreshEffectiveEngine()
-        LogStore.log("openvpn", "Imported profile ${profile.name}")
-        _notice.value = if (profile.needsAuth) {
-            "کانفیگ «${profile.name}» اضافه شد ✅ موقع وصل‌شدن رمز می‌خواد."
-        } else {
-            "کانفیگ «${profile.name}» اضافه شد ✅"
-        }
-    }
-
-    fun selectOpenVpn(id: String) {
-        ovpnStore.select(id)
-        settingsRepo.update {
-            it.copy(engineMode = EngineMode.OPENVPN, combinedMode = false)
-        }
-        refreshEffectiveEngine()
-    }
-
-    fun renameOpenVpn(id: String, name: String) = ovpnStore.rename(id, name)
-
-    fun deleteOpenVpn(id: String) {
-        ovpnStore.delete(id)
-        _notice.value = "کانفیگ OpenVPN پاک شد."
-    }
-
-    fun dismissOvpnAuth() { _pendingOvpnAuth.value = null }
-
-    fun connectOpenVpnWithCredentials(username: String, password: String, save: Boolean) {
-        val profile = _pendingOvpnAuth.value ?: ovpnStore.selected() ?: return
-        _pendingOvpnAuth.value = null
-        ovpnStore.saveCredentials(profile.id, username, password, save)
-        openVpnEngine.setPendingCredentials(username, password)
-        wantConnected = true
-        _speedMbps.value = null
-        _errorMessage.value = null
-        refreshEffectiveEngine()
-        viewModelScope.launch { openVpnEngine.connect(settings.value) }
     }
 
     fun restartService() {
@@ -961,7 +877,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        const val MAX_RECONNECT_ATTEMPTS = 3
+        const val MAX_RECONNECT_ATTEMPTS = 5
     }
 
     private fun stopStats() {

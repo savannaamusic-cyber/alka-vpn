@@ -49,7 +49,7 @@ import androidx.core.content.ContextCompat
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.engine.EngineState
 
-enum class Destination { HOME, CONFIGS, SETTINGS, MORE, DNS, ADVANCED, SPLIT, DIAGNOSTICS, LOGS, ABOUT, OPENVPN }
+enum class Destination { HOME, CONFIGS, SETTINGS, MORE, DNS, ADVANCED, SPLIT, DIAGNOSTICS, LOGS, ABOUT }
 
 @Composable
 fun AlkaApp(vm: MainViewModel) {
@@ -205,12 +205,8 @@ private fun AlkaAppContent(vm: MainViewModel) {
                     vm = vm,
                     onOpenDns = { destination = Destination.DNS },
                     onOpenAdvanced = { destination = Destination.ADVANCED },
-                    onOpenAbout = { destination = Destination.ABOUT },
-                    onOpenOpenVpn = { destination = Destination.OPENVPN }
+                    onOpenAbout = { destination = Destination.ABOUT }
                 )
-                Destination.OPENVPN -> OpenVpnScreen(vm) {
-                    destination = Destination.SETTINGS
-                }
                 Destination.MORE -> MoreScreen(
                     vm = vm,
                     onOpenSplit = { destination = Destination.SPLIT },
@@ -235,17 +231,6 @@ private fun AlkaAppContent(vm: MainViewModel) {
                 Destination.ABOUT -> AboutScreen(vm) { destination = Destination.MORE }
             }
         }
-    }
-
-    val pendingOvpnAuth by vm.pendingOvpnAuth.collectAsState()
-    pendingOvpnAuth?.let { profile ->
-        OvpnAuthDialog(
-            profile = profile,
-            onDismiss = { vm.dismissOvpnAuth() },
-            onConnect = { username, password, save ->
-                vm.connectOpenVpnWithCredentials(username, password, save)
-            }
-        )
     }
 
     if (otherVpnDialog) {

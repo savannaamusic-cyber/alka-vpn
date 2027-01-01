@@ -11,24 +11,12 @@ object SpeedTest {
 
     const val DEFAULT_BYTES = 5_000_000
 
-    suspend fun downloadMbpsDirect(bytes: Int = DEFAULT_BYTES): Double? =
-        download(null, bytes)
-
     suspend fun downloadMbps(socksPort: Int, bytes: Int = DEFAULT_BYTES): Double? =
-        download(socksPort, bytes)
-
-    private suspend fun download(socksPort: Int?, bytes: Int): Double? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val url = URL("https://speed.cloudflare.com/__down?bytes=$bytes")
-                val conn = if (socksPort == null) {
-                    url.openConnection() as HttpURLConnection
-                } else {
-                    val proxy = Proxy(
-                        Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)
-                    )
-                    url.openConnection(proxy) as HttpURLConnection
-                }
+                val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
+                val conn = URL("https://speed.cloudflare.com/__down?bytes=$bytes")
+                    .openConnection(proxy) as HttpURLConnection
                 conn.connectTimeout = 10_000
                 conn.readTimeout = 30_000
                 conn.setRequestProperty("User-Agent", "ALKANG")

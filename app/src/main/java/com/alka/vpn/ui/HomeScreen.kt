@@ -73,7 +73,6 @@ fun HomeScreen(
                 "داره با Tor وصل می‌شه" + (torMethod?.let { " · $it" } ?: "") + "…"
             EffectiveEngine.WARP -> "داره با وارپ ${settings.warpMode.labelFa} وصل می‌شه…"
             EffectiveEngine.DPI -> "داره با DPI وصل می‌شه…"
-            EffectiveEngine.OPENVPN -> "داره با OpenVPN وصل می‌شه…"
             EffectiveEngine.XRAY -> "در حال اتصال…"
         }
         EngineState.Disconnecting -> "داره قطع می‌شه…"
@@ -91,7 +90,6 @@ fun HomeScreen(
             "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
         effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
         effective == EffectiveEngine.DPI -> "DPI · ${settings.dpiPreset.labelFa}"
-        effective == EffectiveEngine.OPENVPN -> "OpenVPN"
         autoTor -> "Tor (کانفیگ نداری)" + (torMethod?.let { " · $it" } ?: "")
         else -> "Tor" + (torMethod?.let { " · $it" } ?: "")
     }

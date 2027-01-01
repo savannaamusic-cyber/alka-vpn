@@ -70,15 +70,13 @@ fun AppSettingsScreen(
     vm: MainViewModel,
     onOpenDns: () -> Unit,
     onOpenAdvanced: () -> Unit,
-    onOpenAbout: () -> Unit,
-    onOpenOpenVpn: () -> Unit = {}
+    onOpenAbout: () -> Unit
 ) {
     val settings by vm.settings.collectAsState()
     val effective by vm.effectiveEngine.collectAsState()
     val autoTor by vm.autoTor.collectAsState()
     val warpAccount by vm.warpAccount.collectAsState()
     val warpBusy by vm.warpBusy.collectAsState()
-    val ovpnProfiles by vm.ovpnProfiles.collectAsState()
     val context = LocalContext.current
     var open by remember { mutableStateOf<String?>(null) }
     fun toggle(name: String) { open = if (open == name) null else name }
@@ -103,7 +101,6 @@ fun AppSettingsScreen(
                 effective == EffectiveEngine.XRAY -> "کانفیگ"
                 effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
                 effective == EffectiveEngine.DPI -> "DPI"
-                effective == EffectiveEngine.OPENVPN -> "OpenVPN"
                 autoTor -> "Tor (کانفیگ نداری)"
                 else -> "Tor"
             }, Icons.Filled.Link,
@@ -116,7 +113,6 @@ fun AppSettingsScreen(
                         effective == EffectiveEngine.XRAY -> "کانفیگ"
                         effective == EffectiveEngine.WARP -> "وارپ ${settings.warpMode.labelFa}"
                         effective == EffectiveEngine.DPI -> "DPI"
-                        effective == EffectiveEngine.OPENVPN -> "OpenVPN"
                         autoTor -> "Tor (کانفیگ نداری)"
                         else -> "Tor"
                     },
@@ -168,11 +164,6 @@ fun AppSettingsScreen(
                     !settings.combinedMode && settings.engineMode == EngineMode.WARP &&
                         settings.warpMode == WarpMode.CLOUDFLARE
                 ) { vm.setWarpMode(WarpMode.CLOUDFLARE) }
-                EngineOptionRow(
-                    "OpenVPN",
-                    "کانفیگ‌های .ovpn خودت",
-                    !settings.combinedMode && settings.engineMode == EngineMode.OPENVPN
-                ) { vm.setEngineMode(EngineMode.OPENVPN) }
                 EngineOptionRow(
                     "DPI",
                     "سریع‌ترینه؛ آی‌پی عوض نمی‌شه، فقط فیلتر رو دور می‌زنه",
@@ -439,28 +430,6 @@ fun AppSettingsScreen(
             }
 
         
-        }
-
-        CategoryCard(
-            "OpenVPN",
-            ovpnProfiles.size.let {
-                if (it == 0) "کانفیگ .ovpn اضافه کن" else "$it کانفیگ داری"
-            },
-            Icons.Filled.Lock,
-            open == "OpenVPN", { toggle("OpenVPN") }
-        ) {
-            Column {
-                Text(
-                    "فایل .ovpn رو اضافه کن و انتخابش کن. توی تلگرام هم روی فایل " +
-                        "بزنی ALKANG توی لیست میاد.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = onOpenOpenVpn, shape = RoundedCornerShape(50)) {
-                    Text("کانفیگ‌های OpenVPN", fontWeight = FontWeight.Bold)
-                }
-            }
         }
 
         CategoryCard(
@@ -756,10 +725,9 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
                     "• Tor: رایگان، کندتر\n" +
                     "• وارپ: رایگان و سریع، MASQUE یا WireGuard\n" +
                     "• DPI: سریع‌ترین، ولی آی‌پی عوض نمی‌شه\n" +
-                    "• OpenVPN: کانفیگ‌های .ovpn خودت\n\n" +
                     "«متصل» رو فقط وقتی می‌گه که واقعاً وصل شده باشه.\n\n" +
                     "ساخته‌شده با: Xray-core (MPL 2.0) · Arti (MIT/Apache) · lyrebird + Snowflake (BSD) · " +
-                    "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · usque (MIT) · OpenVPN3 via tim06/VPNProtocols (Apache 2.0) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
+                    "hev-socks5-tunnel (MIT) · ByeDPI (MIT) · usque (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

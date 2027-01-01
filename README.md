@@ -1,22 +1,17 @@
-# ALKANG 4.1.0
+# ALKANG 4.2.0
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
 themes, and four real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 26), so v4.1.0 installs as
+applicationId stays `com.alka.vpn` (versionCode 28), so v4.2.0 installs as
 an update over earlier versions and keeps profiles/settings.
 
-**4.1.0:** Combined mode no longer tries DPI (it could look connected
-while nothing was really tested); combined now tries WARP auto, then Tor
-with bridges, then the selected config. Real OpenVPN: import `.ovpn`
-files in Settings, or open one from Telegram/Files and pick ALKANG;
-profiles can be selected, renamed and deleted, and username/password
-is asked when the config needs it (saved on-device only if the user
-chooses). Engine is OpenVPN3 via io.github.tim06:openvpn 1.1.3
-(Apache 2.0, pinned from Maven Central); connected is reported only
-when the tunnel is really up. The 3D crocodile was removed from About
-(assets deleted) and a Telegram link (t.me/PVALKA) was added there.
+**4.2.0:** Combined mode tries WARP auto,
+then Tor with bridges, then the selected config (no DPI). Faster,
+more reliable connection attempts with smarter retries and health
+checks; a more natural, polished red rocker switch. Telegram link
+(t.me/PVALKA) in About; no 3D crocodile.
 
 **4.0.0:** Bigger native red rocker. WARP has four manual modes
 (auto, MASQUE, WireGuard, Cloudflare direct) in Settings, with an
@@ -220,4 +215,4 @@ Xray-core MPL 2.0 · AndroidLibXrayLite (see upstream) ·
 Arti MIT/Apache 2.0 · hev-socks5-tunnel MIT · Jetpack Compose Apache 2.0 ·
 Vazirmatn OFL · Logo/mascot original artwork for ALKANG.
 
-Licenses: ByeDPI core by hufrea (MIT), compiled from source in CI. OpenVPN3 engine via io.github.tim06:openvpn (Apache 2.0).
+Licenses: ByeDPI core by hufrea (MIT), compiled from source in CI.
