@@ -184,6 +184,9 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         else -> subscriptions.firstOrNull { it.id == group }?.name ?: "گروه"
     }
     val selectedProfile = profiles.firstOrNull { it.id == selectedId }
+    val bestProfile = remember(groupProfiles, pingResults) {
+        ProfileTools.bestByPing(groupProfiles, pingResults)
+    }
 
     fun copyToClipboard(label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
@@ -477,10 +480,21 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         onClick = { toolsOpen = false; vm.tcpPingGroup(group) }
                     )
                     DropdownMenuItem(
-                        text = { Text("تست پینگ") },
+                        text = { Text("تست پینگ همه") },
                         leadingIcon = { Icon(Icons.Filled.NetworkPing, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
-                        onClick = { toolsOpen = false; vm.pingGroup(group) }
+                        onClick = {
+                            toolsOpen = false
+                            sortByPing = true
+                            sortByName = false
+                            vm.pingGroup(group)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("بهترین رو انتخاب کن") },
+                        leadingIcon = { Icon(Icons.Filled.Sort, contentDescription = null) },
+                        enabled = groupProfiles.isNotEmpty(),
+                        onClick = { toolsOpen = false; vm.selectBestInGroup(group) }
                     )
                     DropdownMenuItem(
                         text = { Text("این اشتراک رو تازه کن") },
@@ -552,6 +566,41 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             )
         }
 
+        if (groupProfiles.isNotEmpty()) {
+            val best = bestProfile
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        sortByPing = true
+                        sortByName = false
+                        vm.pingGroup(group)
+                    },
+                    enabled = pinging.isEmpty()
+                ) {
+                    Icon(Icons.Filled.NetworkPing, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (pinging.isEmpty()) "تست پینگ همه" else "داره تست می‌کنه…")
+                }
+                if (best != null) {
+                    Button(onClick = { vm.selectProfile(best.id) }) {
+                        Text("بهترین: ${best.name} · ${pingResults[best.id]}ms")
+                    }
+                }
+            }
+            if (pinging.isNotEmpty()) {
+                Text(
+                    "تست‌شده: ${groupProfiles.count { pingResults[it.id] != null }} از ${groupProfiles.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+
         Spacer(Modifier.height(6.dp))
 
         LazyColumn(Modifier.weight(1f), state = listState) {
@@ -593,6 +642,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                 ServerRow(
                     profile = profile,
                     selected = profile.id == selectedId,
+                    isBest = profile.id == bestProfile?.id,
                     highlighted = profile.id == highlightId,
                     pingMs = pingResults[profile.id],
                     pinging = profile.id in pinging,
@@ -1035,6 +1085,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
 private fun ServerRow(
     profile: Profile,
     selected: Boolean,
+    isBest: Boolean = false,
     highlighted: Boolean,
     pingMs: Long?,
     pinging: Boolean,
@@ -1066,12 +1117,30 @@ private fun ServerRow(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    "${profile.name} ${profile.flagEmoji}".trim(),
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${profile.name} ${profile.flagEmoji}".trim(),
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isBest) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "بهترین",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
                         ProfileTools.maskedAddress(profile),

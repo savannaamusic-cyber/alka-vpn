@@ -125,7 +125,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val tcpPingResults: StateFlow<Map<String, Long>> = _tcpPingResults.asStateFlow()
     private val _tcpPinging = MutableStateFlow<Set<String>>(emptySet())
     val tcpPinging: StateFlow<Set<String>> = _tcpPinging.asStateFlow()
-    private val pingSemaphore = Semaphore(4)
+    private val pingSemaphore = Semaphore(10)
+    private val tcpPingSemaphore = Semaphore(16)
 
     private var statsJob: Job? = null
 
@@ -135,6 +136,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val speedTesting: StateFlow<Boolean> = _speedTesting.asStateFlow()
 
     @Volatile private var wantConnected = false
+    @Volatile private var sessionGen = 0
+    private var connectJob: Job? = null
+    private var disconnectJob: Job? = null
     private var watchdogJob: Job? = null
     private var reconnectJob: Job? = null
 
@@ -392,6 +396,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun manualDisconnect() {
+        val session = ++sessionGen
         wantConnected = false
         combinedJob?.cancel()
         combinedJob = null
@@ -399,13 +404,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         reconnectJob?.cancel()
         reconnectJob = null
         stopWatchdog()
-        viewModelScope.launch {
+        _engineState.value = EngineState.Disconnecting
+        disconnectJob = viewModelScope.launch {
             runCatching { xrayEngine.disconnect() }
             runCatching { torEngine.disconnect() }
             runCatching { warpEngine.disconnect() }
             runCatching { dpiEngine.disconnect() }
-            _combinedStep.value = null
-            _engineState.value = EngineState.Disconnected
+            if (session == sessionGen) {
+                _combinedStep.value = null
+                _engineState.value = EngineState.Disconnected
+            }
         }
     }
 
@@ -417,21 +425,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 LogStore.log("app", "User cancelled connect attempt")
                 manualDisconnect()
             }
-            EngineState.Disconnecting -> manualDisconnect()
-            else -> {
-                wantConnected = true
-                _speedMbps.value = null
-                _errorMessage.value = null
-                refreshEffectiveEngine()
-                if (settings.value.combinedMode) {
-                    combinedJob = viewModelScope.launch { connectCombined() }
-                } else {
-                    viewModelScope.launch { engine.connect(settings.value) }
-                }
-            }
+            EngineState.Disconnecting -> startConnect()
+            else -> startConnect()
         }
     }
 
+    private fun startConnect() {
+        val session = ++sessionGen
+        wantConnected = true
+        _speedMbps.value = null
+        _errorMessage.value = null
+        _engineState.value = EngineState.Connecting
+        refreshEffectiveEngine()
+        val pendingDisconnect = disconnectJob
+        if (settings.value.combinedMode) {
+            combinedJob = viewModelScope.launch {
+                pendingDisconnect?.join()
+                if (session != sessionGen || !wantConnected) return@launch
+                connectCombined(session)
+            }
+            connectJob = combinedJob
+        } else {
+            connectJob = viewModelScope.launch {
+                pendingDisconnect?.join()
+                if (session != sessionGen || !wantConnected) return@launch
+                refreshEffectiveEngine()
+                engine.connect(settings.value)
+            }
+        }
+    }
 
     private data class CombinedStep(
         val label: String,
@@ -439,7 +461,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val settings: AppSettings
     )
 
-    private suspend fun connectCombined() {
+    private suspend fun connectCombined(session: Int) {
         val base = settings.value
         val steps = buildList {
             add(
@@ -459,13 +481,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         for ((index, step) in steps.withIndex()) {
-            if (!wantConnected) return
+            if (!wantConnected || session != sessionGen) return
             _combinedStep.value = step.label
             _effectiveEngine.value = step.effective
             _engineState.value = EngineState.Connecting
             LogStore.log("app", "Combined attempt ${index + 1}/${steps.size}: ${step.label}")
             runCatching { engine.connect(step.settings) }
-            if (!wantConnected) return
+            if (!wantConnected || session != sessionGen) return
             if (engine.state.value is EngineState.Connected) {
                 _engineState.value = engine.state.value
                 LogStore.log("app", "Combined connected via ${step.label}")
@@ -476,7 +498,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (index < steps.lastIndex) delay(250)
         }
         _combinedStep.value = null
-        if (wantConnected) {
+        if (wantConnected && session == sessionGen) {
             wantConnected = false
             _engineState.value = EngineState.Disconnected
             _errorMessage.value =
@@ -619,9 +641,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pingProfile(profile: Profile) {
         if (profile.id in _pinging.value) return
         _pinging.value = _pinging.value + profile.id
+        val previous = _pingResults.value[profile.id]
+        val timeoutSec = when {
+            previous == null -> 6L
+            previous >= 0 -> 4L
+            else -> 4L
+        }
         viewModelScope.launch {
             val result = pingSemaphore.withPermit {
-                runCatching { xrayEngine.measureProfileDelay(profile) }.getOrDefault(-1L)
+                runCatching {
+                    xrayEngine.measureProfileDelay(profile, timeoutSec)
+                }.getOrDefault(-1L)
             }
             profileStore.recordRealPing(profile, result)
             _pinging.value = _pinging.value - profile.id
@@ -629,16 +659,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun pingAll() = profiles.value.forEach { pingProfile(it) }
+    fun pingAll() = pingGroup(ProfileTools.ALL_GROUPS)
 
-    fun pingGroup(group: String) =
-        ProfileTools.filterGroup(profiles.value, group).forEach { pingProfile(it) }
+    fun pingGroup(group: String) {
+        val ordered = ProfileTools.pingOrder(
+            ProfileTools.filterGroup(profiles.value, group),
+            _pingResults.value,
+            selectedProfileId.value
+        )
+        ordered.forEach { pingProfile(it) }
+    }
+
+    fun bestInGroup(group: String): Profile? = ProfileTools.bestByPing(
+        ProfileTools.filterGroup(profiles.value, group),
+        _pingResults.value
+    )
+
+    fun selectBestInGroup(group: String) {
+        val best = bestInGroup(group)
+        if (best == null) {
+            _notice.value = "هنوز پینگ خوبی نداریم؛ اول «تست پینگ همه» رو بزن."
+            return
+        }
+        selectProfile(best.id)
+        _notice.value = "بهترین انتخاب شد: ${best.name} (${_pingResults.value[best.id]}ms) ✅"
+    }
 
     fun tcpPingProfile(profile: Profile) {
         if (profile.id in _tcpPinging.value) return
         _tcpPinging.value = _tcpPinging.value + profile.id
         viewModelScope.launch {
-            val result = pingSemaphore.withPermit {
+            val result = tcpPingSemaphore.withPermit {
                 TcpPing.measure(profile.address, profile.port)
             }
             profileStore.recordTcpPing(profile, result)

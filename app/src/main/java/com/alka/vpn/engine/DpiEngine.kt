@@ -54,12 +54,20 @@ class DpiEngine(context: Context) : VpnEngine {
 
     @Volatile private var process: Process? = null
     @Volatile private var generation = 0
+    @Volatile private var latestAttemptGen = 0
 
     override fun isConfigured(): Boolean = true
 
     override suspend fun connect(settings: AppSettings) {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
+        var waitedMs = 0
+        while (_state.value is EngineState.Disconnecting && waitedMs < 5_000) {
+            delay(100)
+            waitedMs += 100
+        }
+        if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         val gen = ++generation
+        latestAttemptGen = gen
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         _state.value = EngineState.Connecting
@@ -92,10 +100,18 @@ class DpiEngine(context: Context) : VpnEngine {
                 )
             }
         } catch (e: ConnectCancelled) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("dpi", "Stale connect attempt ignored")
+                return
+            }
             LogStore.log("dpi", "Connect cancelled by user")
             withContext(Dispatchers.IO) { teardown() }
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
         } catch (e: Exception) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("dpi", "Stale connect failure ignored")
+                return
+            }
             LogStore.log("dpi", "Connect failed: ${e.message}")
             withContext(Dispatchers.IO) { teardown() }
             if (gen != generation) {
@@ -119,12 +135,12 @@ class DpiEngine(context: Context) : VpnEngine {
     }
 
     override suspend fun disconnect() {
-        generation++
+        val gen = ++generation
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
         LogStore.log("dpi", if (wasConnecting) "Connect cancel requested" else "Disconnect requested")
         withContext(Dispatchers.IO) { teardown() }
-        _state.value = EngineState.Disconnected
+        if (gen == generation) _state.value = EngineState.Disconnected
         LogStore.log("dpi", "Disconnected")
     }
 
@@ -200,10 +216,11 @@ class DpiEngine(context: Context) : VpnEngine {
     }
 
     private fun fail(reason: String) {
-        _state.value = EngineState.Error(reason)
+        val error = EngineState.Error(reason)
+        _state.value = error
         scope.launch {
             delay(2_600)
-            if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
+            if (_state.value === error) _state.value = EngineState.Disconnected
         }
     }
 

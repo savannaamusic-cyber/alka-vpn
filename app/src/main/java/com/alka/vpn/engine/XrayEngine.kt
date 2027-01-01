@@ -38,10 +38,17 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     @Volatile private var activeOptions: XrayOptions = XrayOptions()
 
     @Volatile private var generation = 0
+    @Volatile private var latestAttemptGen = 0
 
     override fun isConfigured(): Boolean = profileStore.selected() != null
 
     override suspend fun connect(settings: AppSettings) {
+        if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
+        var waitedMs = 0
+        while (_state.value is EngineState.Disconnecting && waitedMs < 5_000) {
+            delay(100)
+            waitedMs += 100
+        }
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         val profile = profileStore.selected()
         if (profile == null) {
@@ -51,6 +58,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         }
         activeOptions = optionsFrom(settings)
         val gen = ++generation
+        latestAttemptGen = gen
 
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
 
@@ -80,12 +88,19 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 enrichExitLocation(profile.name, delayMs, since, gen, settings.socksPort)
             }
         } catch (e: ConnectCancelled) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("xray", "Stale connect attempt ignored")
+                return
+            }
             LogStore.log("xray", "Connect cancelled by user")
             withContext(Dispatchers.IO) { teardown() }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
         } catch (e: Exception) {
-
+            if (gen != latestAttemptGen) {
+                LogStore.log("xray", "Stale connect failure ignored")
+                return
+            }
             LogStore.log("xray", "Connect failed: ${e.message}")
             withContext(Dispatchers.IO) { teardown() }
             AlkaVpnService.stop(appContext)
@@ -114,28 +129,35 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     }
 
     override suspend fun disconnect() {
-
-        generation++
+        val gen = ++generation
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
         LogStore.log("xray", if (wasConnecting) "Connect cancel requested" else "Disconnect requested")
         withContext(Dispatchers.IO) { teardown() }
-        AlkaVpnService.stop(appContext)
-        _state.value = EngineState.Disconnected
+        if (gen == generation) {
+            AlkaVpnService.stop(appContext)
+            _state.value = EngineState.Disconnected
+        }
         LogStore.log("xray", "Disconnected")
     }
 
-    suspend fun measureProfileDelay(profile: Profile): Long = withContext(Dispatchers.IO) {
+    suspend fun measureProfileDelay(
+        profile: Profile,
+        timeoutSec: Long = PING_TIMEOUT_SEC
+    ): Long = withContext(Dispatchers.IO) {
         ensureEnv()
         val config = XrayConfig.buildForPing(profile, activeOptions)
         var lastError: Exception? = null
-        for (url in DELAY_TEST_URLS) {
+        for ((index, url) in DELAY_TEST_URLS.withIndex()) {
+            val startedAt = System.currentTimeMillis()
             try {
-                val ms = Libv2ray.measureOutboundDelay(config, url, PING_TIMEOUT_SEC)
+                val ms = Libv2ray.measureOutboundDelay(config, url, timeoutSec)
                 if (ms >= 0) return@withContext ms
             } catch (e: Exception) {
                 lastError = e
             }
+            val elapsedMs = System.currentTimeMillis() - startedAt
+            if (index == 0 && elapsedMs >= timeoutSec * 1000 - 250) break
         }
         LogStore.log("xray", "Ping ${profile.name} failed: ${lastError?.message ?: "no response"}")
         -1L
@@ -290,11 +312,11 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     }
 
     private fun fail(reason: String) {
-        _state.value = EngineState.Error(reason)
-
+        val error = EngineState.Error(reason)
+        _state.value = error
         scope.launch {
             delay(2_600)
-            if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
+            if (_state.value === error) _state.value = EngineState.Disconnected
         }
     }
 
@@ -344,6 +366,6 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
             "https://www.gstatic.com/generate_204",
             "https://www.google.com/generate_204"
         )
-        const val PING_TIMEOUT_SEC = 8L
+        const val PING_TIMEOUT_SEC = 6L
     }
 }

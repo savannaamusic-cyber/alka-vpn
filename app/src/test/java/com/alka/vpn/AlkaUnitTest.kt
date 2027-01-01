@@ -388,6 +388,25 @@ class AlkaUnitTest {
     }
 
     @Test
+    fun tools_bestByPingAndPingOrder() {
+        val list = listOf(
+            profile("a", "A"), profile("b", "B"),
+            profile("c", "C"), profile("d", "D")
+        )
+        val results = mapOf("a" to 300L, "b" to -1L, "c" to 50L)
+        assertEquals("c", ProfileTools.bestByPing(list, results)?.id)
+        assertEquals(null, ProfileTools.bestByPing(list, mapOf("b" to -1L)))
+        assertEquals(
+            listOf("b", "c", "a", "d"),
+            ProfileTools.pingOrder(list, results, "b").map { it.id }
+        )
+        assertEquals(
+            listOf("c", "a", "d", "b"),
+            ProfileTools.pingOrder(list, results, null).map { it.id }
+        )
+    }
+
+    @Test
     fun tools_maskedAddressAndProtocolLabel() {
         assertEquals("***.example.com : 443", ProfileTools.maskedAddress(profile("a", "A")))
         assertEquals(

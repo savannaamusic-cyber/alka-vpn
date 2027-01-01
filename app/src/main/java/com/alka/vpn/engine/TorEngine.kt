@@ -31,13 +31,21 @@ class TorEngine(context: Context) : VpnEngine {
     @Volatile private var arti: ArtiProxy? = null
     @Volatile private var tunRunning = false
     @Volatile private var generation = 0
+    @Volatile private var latestAttemptGen = 0
     @Volatile private var ptProcesses: List<Process> = emptyList()
 
     override fun isConfigured(): Boolean = true
 
     override suspend fun connect(settings: AppSettings) {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
+        var waitedMs = 0
+        while (_state.value is EngineState.Disconnecting && waitedMs < 5_000) {
+            delay(100)
+            waitedMs += 100
+        }
+        if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         val gen = ++generation
+        latestAttemptGen = gen
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val cdnDomains = if (settings.cdnManual) {
             CdnLists.parseDomains(settings.cdnDomains).values
@@ -117,12 +125,20 @@ class TorEngine(context: Context) : VpnEngine {
                 throw lastFailure ?: ConnectTimeout()
             }
         } catch (e: ConnectCancelled) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("tor", "Stale connect attempt ignored")
+                return
+            }
             LogStore.log("tor", "Connect cancelled by user")
             teardown()
             AlkaVpnService.stop(appContext)
             _method.value = null
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
         } catch (e: Exception) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("tor", "Stale connect failure ignored")
+                return
+            }
             LogStore.log("tor", "Connect failed: ${e.message}")
             teardown()
             AlkaVpnService.stop(appContext)
@@ -142,14 +158,16 @@ class TorEngine(context: Context) : VpnEngine {
     }
 
     override suspend fun disconnect() {
-        generation++
+        val gen = ++generation
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
         LogStore.log("tor", if (wasConnecting) "Connect cancel requested" else "Disconnect requested")
         withContext(Dispatchers.IO) { teardown() }
-        AlkaVpnService.stop(appContext)
-        _method.value = null
-        _state.value = EngineState.Disconnected
+        if (gen == generation) {
+            AlkaVpnService.stop(appContext)
+            _method.value = null
+            _state.value = EngineState.Disconnected
+        }
         LogStore.log("tor", "Disconnected")
     }
 

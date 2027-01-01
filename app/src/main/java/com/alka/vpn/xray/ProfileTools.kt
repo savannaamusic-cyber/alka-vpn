@@ -49,6 +49,31 @@ object ProfileTools {
             }
         )
 
+    fun bestByPing(profiles: List<Profile>, results: Map<String, Long>): Profile? =
+        profiles
+            .filter { (results[it.id] ?: -1L) >= 0 }
+            .minByOrNull { results[it.id] ?: Long.MAX_VALUE }
+
+    fun pingOrder(
+        profiles: List<Profile>,
+        results: Map<String, Long>,
+        selectedId: String?
+    ): List<Profile> = profiles.sortedWith(
+        compareBy<Profile> { if (it.id == selectedId) 0 else 1 }
+            .thenBy {
+                val ms = results[it.id]
+                when {
+                    ms != null && ms >= 0 -> 0
+                    ms == null -> 1
+                    else -> 2
+                }
+            }
+            .thenBy {
+                val ms = results[it.id]
+                if (ms == null || ms < 0) Long.MAX_VALUE else ms
+            }
+    )
+
     fun maskedAddress(p: Profile): String {
         val host = p.address
         val masked = when {

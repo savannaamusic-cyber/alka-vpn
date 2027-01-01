@@ -36,10 +36,17 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     @Volatile private var masqueProcess: Process? = null
     @Volatile private var masqueActive = false
     @Volatile private var connectToken = 0
+    @Volatile private var latestAttemptGen = 0
 
     override fun isConfigured(): Boolean = true
 
     override suspend fun connect(settings: AppSettings) {
+        if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
+        var waitedMs = 0
+        while (_state.value is EngineState.Disconnecting && waitedMs < 5_000) {
+            delay(100)
+            waitedMs += 100
+        }
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         val token = ++connectToken
         when (settings.warpMode) {
@@ -90,6 +97,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         reportFailure: Boolean
     ): Boolean {
         val gen = ++generation
+        latestAttemptGen = gen
         activeSocksPort = settings.socksPort
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
@@ -153,12 +161,20 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
             }
             return true
         } catch (e: ConnectCancelled) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("warp", "Stale connect attempt ignored")
+                return false
+            }
             LogStore.log("warp", "Connect cancelled by user")
             withContext(Dispatchers.IO) { teardown() }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
             return false
         } catch (e: Exception) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("warp", "Stale connect failure ignored")
+                return false
+            }
             LogStore.log("warp", "Connect failed ($label): ${e.message}")
             withContext(Dispatchers.IO) { teardown() }
             AlkaVpnService.stop(appContext)
@@ -180,6 +196,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         reportFailure: Boolean
     ): Boolean {
         val gen = ++generation
+        latestAttemptGen = gen
         masqueActive = true
         activeSocksPort = MASQUE_SOCKS_PORT
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
@@ -259,12 +276,20 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
             }
             return true
         } catch (e: ConnectCancelled) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("warp", "Stale MASQUE attempt ignored")
+                return false
+            }
             LogStore.log("warp", "MASQUE connect cancelled by user")
             withContext(Dispatchers.IO) { teardownMasque() }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
             return false
         } catch (e: Exception) {
+            if (gen != latestAttemptGen) {
+                LogStore.log("warp", "Stale MASQUE failure ignored")
+                return false
+            }
             LogStore.log("warp", "MASQUE connect failed: ${e.message}")
             withContext(Dispatchers.IO) { teardownMasque() }
             AlkaVpnService.stop(appContext)
@@ -422,13 +447,15 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
 
     override suspend fun disconnect() {
         connectToken++
-        generation++
+        val gen = ++generation
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
         LogStore.log("warp", if (wasConnecting) "Connect cancel requested" else "Disconnect requested")
         withContext(Dispatchers.IO) { teardown(); teardownMasque() }
-        AlkaVpnService.stop(appContext)
-        _state.value = EngineState.Disconnected
+        if (gen == generation) {
+            AlkaVpnService.stop(appContext)
+            _state.value = EngineState.Disconnected
+        }
         LogStore.log("warp", "Disconnected")
     }
 
@@ -605,10 +632,11 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     }
 
     private fun fail(reason: String) {
-        _state.value = EngineState.Error(reason)
+        val error = EngineState.Error(reason)
+        _state.value = error
         scope.launch {
             delay(2_600)
-            if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
+            if (_state.value === error) _state.value = EngineState.Disconnected
         }
     }
 
