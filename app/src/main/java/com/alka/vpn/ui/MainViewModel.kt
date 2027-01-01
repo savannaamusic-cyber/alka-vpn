@@ -57,16 +57,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settingsRepo = SettingsRepository(app)
     val settings: StateFlow<AppSettings> = settingsRepo.settings
 
-    val profileStore = ProfileStore(app)
+    private val sharedEngines = sharedEngines(app)
+    val profileStore = sharedEngines.profileStore
     val profiles: StateFlow<List<Profile>> = profileStore.profiles
     val subscriptions: StateFlow<List<Subscription>> = profileStore.subscriptions
     val selectedProfileId: StateFlow<String?> = profileStore.selectedId
 
-    private val torEngine = TorEngine(app)
-    private val xrayEngine = XrayEngine(app, profileStore)
-    private val warpStore = WarpStore(app)
-    private val warpEngine = WarpEngine(app, warpStore)
-    private val dpiEngine = DpiEngine(app)
+    private val torEngine = sharedEngines.torEngine
+    private val xrayEngine = sharedEngines.xrayEngine
+    private val warpStore = sharedEngines.warpStore
+    private val warpEngine = sharedEngines.warpEngine
+    private val dpiEngine = sharedEngines.dpiEngine
 
     val warpAccount: StateFlow<WarpAccount?> = warpStore.account
     private val _warpBusy = MutableStateFlow(false)
@@ -147,7 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 4.6.0 started")
+        LogStore.log("app", "ALKANG 4.7.0 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -207,6 +208,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         refreshEffectiveEngine()
+        restoreLiveState()
         registerNetworkCallback(app)
 
         if (settings.value.autoUpdateSubs && subscriptions.value.isNotEmpty()) {
@@ -233,7 +235,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
+    private fun restoreLiveState() {
+        val live = listOf(
+            EffectiveEngine.XRAY to xrayEngine,
+            EffectiveEngine.WARP to warpEngine,
+            EffectiveEngine.TOR to torEngine,
+            EffectiveEngine.DPI to dpiEngine
+        ).firstOrNull { (_, candidate) ->
+            candidate.state.value is EngineState.Connected ||
+                candidate.state.value == EngineState.Connecting
+        }
+        if (live != null && AlkaVpnService.isLive) {
+            _effectiveEngine.value = live.first
+            _engineState.value = live.second.state.value
+            wantConnected = true
+            LogStore.log("app", "Live VPN state restored: ${live.first}")
+        } else if (_engineState.value is EngineState.Connected) {
+            _engineState.value = EngineState.Disconnected
+        }
+    }
+
     private fun refreshEffectiveEngine() {
+        if (wantConnected && AlkaVpnService.isLive &&
+            (_engineState.value is EngineState.Connected ||
+                _engineState.value == EngineState.Connecting)
+        ) return
         val hasProfile = profileStore.selected() != null
         val mode = settings.value.engineMode
         val effective = EngineResolver.resolve(mode, hasProfile)
@@ -1066,5 +1092,24 @@ object BackupCodec {
             }
         }
         return ParsedBackup(links, subscriptions, settings)
+    }
+
+    private class SharedEngines(app: Application) {
+        val profileStore = ProfileStore(app)
+        val torEngine = TorEngine(app)
+        val xrayEngine = XrayEngine(app, profileStore)
+        val warpStore = WarpStore(app)
+        val warpEngine = WarpEngine(app, warpStore)
+        val dpiEngine = DpiEngine(app)
+    }
+
+    companion object {
+        @Volatile
+        private var shared: SharedEngines? = null
+
+        private fun sharedEngines(app: Application): SharedEngines =
+            shared ?: synchronized(this) {
+                shared ?: SharedEngines(app).also { shared = it }
+            }
     }
 }

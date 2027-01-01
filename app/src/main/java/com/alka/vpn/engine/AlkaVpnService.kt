@@ -56,6 +56,7 @@ class AlkaVpnService : VpnService() {
     }
 
     fun stopNow() {
+        isLive = false
         engineTeardown = null
         closeTunnel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -66,6 +67,7 @@ class AlkaVpnService : VpnService() {
     }
 
     private fun startForegroundWith(title: String, text: String, connected: Boolean) {
+        isLive = true
         ensureChannel(this)
         val notification = buildNotification(this, title, text, connected)
         runCatching {
@@ -151,6 +153,7 @@ class AlkaVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        isLive = false
         closeTunnel()
         if (instance === this) instance = null
         super.onDestroy()
@@ -160,6 +163,10 @@ class AlkaVpnService : VpnService() {
 
         @Volatile
         var instance: AlkaVpnService? = null
+            private set
+
+        @Volatile
+        var isLive: Boolean = false
             private set
 
         @Volatile

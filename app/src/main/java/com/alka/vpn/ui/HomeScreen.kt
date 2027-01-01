@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,7 +65,7 @@ fun HomeScreen(
         EngineState.Disconnected -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val statusText = when (state) {
-        is EngineState.Connected -> "متصل شد ✅"
+        is EngineState.Connected -> "متصل شد"
         EngineState.Connecting -> combinedStep?.let { "در حال اتصال · $it…" } ?: when (effective) {
             EffectiveEngine.TOR ->
                 "داره با Tor وصل می‌شه" + (torMethod?.let { " · $it" } ?: "") + "…"
@@ -122,7 +120,6 @@ fun HomeScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -150,75 +147,88 @@ fun HomeScreen(
                 height = 30.dp
             )
         }
-
-        Spacer(Modifier.height(28.dp))
-
+        }
         Box(
             Modifier
-                .clip(RoundedCornerShape(50))
-                .background(statusColor.copy(alpha = 0.14f))
-                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 84.dp)
+                .height(40.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                statusText,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = statusColor,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        Spacer(Modifier.height(22.dp))
-
-        PowerConnectButton(
-            state = state,
-            hapticsEnabled = settings.haptics,
-            onClick = onConnectTap
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        Text(
-            "روش: $methodLabel",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
-        Text(
-            "لوکیشن: $locationText",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-
-        if (connected != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "${formatDuration(duration)} · ↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            TextButton(onClick = { vm.runSpeedTest() }, enabled = !speedTesting) {
-                if (speedTesting) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("داره سرعت رو می‌سنجه…", fontWeight = FontWeight.Bold)
-                } else {
-                    Text(
-                        "تست سرعت" + (speedMbps?.let { " · %.1f Mbps".format(it) } ?: ""),
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(statusColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = statusColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
-            Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.align(Alignment.Center),
+            contentAlignment = Alignment.Center
+        ) {
+            PowerConnectButton(
+                state = state,
+                hapticsEnabled = settings.haptics,
+                onClick = onConnectTap
+            )
+        }
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(150.dp)
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "روش: $methodLabel",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+            Text(
+                "لوکیشن: $locationText",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            if (connected != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${formatDuration(duration)} · ↓ ${formatSpeed(down)} · ↑ ${formatSpeed(up)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                TextButton(onClick = { vm.runSpeedTest() }, enabled = !speedTesting) {
+                    if (speedTesting) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("داره سرعت رو می‌سنجه…", fontWeight = FontWeight.Bold)
+                    } else {
+                        Text(
+                            "تست سرعت" + (speedMbps?.let { " · %.1f Mbps".format(it) } ?: ""),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }

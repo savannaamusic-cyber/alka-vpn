@@ -97,7 +97,7 @@ class DpiEngine(context: Context) : VpnEngine {
                 )
                 LogStore.log("dpi", "Connected, test traffic ${latency}ms")
                 AlkaVpnService.updateNotification(
-                    appContext, "ALKANG — متصل شد ✅",
+                    appContext, "ALKANG — متصل شد",
                     "DPI · ${settings.dpiPreset.labelFa}\nآی‌پی عوض نشده",
                     connected = true
                 )

@@ -235,7 +235,10 @@ fun PowerConnectButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(360.dp),
+            contentAlignment = Alignment.Center
+        ) {
             if (haloAlpha > 0.005f) {
                 Box(
                     Modifier

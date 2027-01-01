@@ -283,7 +283,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         }
         if (delayMs != null) parts += "پینگ: ${delayMs}ms"
         AlkaVpnService.updateNotification(
-            appContext, "ALKANG — متصل شد ✅",
+            appContext, "ALKANG — متصل شد",
             parts.joinToString("\n"), connected = true
         )
     }

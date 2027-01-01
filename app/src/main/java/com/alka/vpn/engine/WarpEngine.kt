@@ -616,7 +616,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
             parts += "آی‌پی: $exitIp"
         }
         AlkaVpnService.updateNotification(
-            appContext, "ALKANG — متصل شد ✅",
+            appContext, "ALKANG — متصل شد",
             parts.joinToString("\n"), connected = true
         )
     }

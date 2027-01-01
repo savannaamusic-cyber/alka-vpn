@@ -224,7 +224,7 @@ class TorEngine(context: Context) : VpnEngine {
         }
         parts += "آی‌پی: $ip"
         AlkaVpnService.updateNotification(
-            appContext, "ALKANG — متصل شد ✅",
+            appContext, "ALKANG — متصل شد",
             parts.joinToString("\n"), connected = true
         )
     }
