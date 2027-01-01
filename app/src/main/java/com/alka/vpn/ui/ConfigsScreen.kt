@@ -870,6 +870,7 @@ private fun ServerRow(
     }
 }
 
+@Composable
 private fun EditProfileDialog(
     profile: Profile,
     onDismiss: () -> Unit,
