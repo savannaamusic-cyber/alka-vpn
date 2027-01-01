@@ -12,8 +12,8 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "3.3.0"
+        versionCode = 11
+        versionName = "3.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ABI selection lives in splits below (abiFilters conflicts with splits).
     }
@@ -28,10 +28,40 @@ android {
         }
     }
 
+    // Release signing: ALKANG's own upload key (unique to this app, never
+    // shared with any other application). The keystore and password come
+    // only from environment variables (CI secrets); nothing is committed.
+    signingConfigs {
+        val keystorePath = System.getenv("ALKANG_KEYSTORE_PATH")
+        if (!keystorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ALKANG_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ALKANG_KEY_ALIAS")
+                keyPassword = System.getenv("ALKANG_KEYSTORE_PASSWORD")
+                storeType = "PKCS12"
+                // Explicit signature schemes (Google Play / Android):
+                // v1 (JAR), v2/v3 (Android 7+/9+), v4 (incremental installs).
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // No fake signing: configure a real upload keystore via
-            // signingConfigs before publishing. Debug APK is the CI deliverable.
+            if (signingConfigs.findByName("release") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (System.getenv("CI") == "true") {
+                // Never produce an unsigned (or debug-signed) release in CI:
+                // a per-runner debug key breaks updates on user devices.
+                throw GradleException(
+                    "ALKANG release signing keystore not provided in CI. " +
+                    "Set ALKANG_KEYSTORE_PATH/ALKANG_KEYSTORE_PASSWORD/ALKANG_KEY_ALIAS."
+                )
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

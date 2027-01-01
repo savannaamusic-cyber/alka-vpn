@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    name: Test, lint and build debug APK
+    name: Test, lint and build signed release APK + AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -67,19 +67,61 @@ jobs:
             "https://github.com/2dust/AndroidLibXrayLite/releases/download/$LIBV2RAY_TAG/libv2ray.aar"
           ls -lh app/libs/libv2ray.aar
 
+      # ALKANG upload keystore from secrets (never committed to the repo).
+      - name: Decode release keystore
+        env:
+          ALKANG_KEYSTORE_BASE64: ${{ secrets.ALKANG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ALKANG_KEYSTORE_BASE64" ]; then
+            echo "::error::ALKANG_KEYSTORE_BASE64 secret is missing; refusing unsigned release"
+            exit 1
+          fi
+          echo "$ALKANG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/alkang-upload.p12"
+          chmod 600 "$RUNNER_TEMP/alkang-upload.p12"
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Lint
         run: ./gradlew lintDebug --stacktrace
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build signed release APK + AAB
+        env:
+          ALKANG_KEYSTORE_PATH: ${{ runner.temp }}/alkang-upload.p12
+          ALKANG_KEYSTORE_PASSWORD: ${{ secrets.ALKANG_KEYSTORE_PASSWORD }}
+          ALKANG_KEY_ALIAS: ${{ secrets.ALKANG_KEY_ALIAS }}
+        run: ./gradlew assembleRelease bundleRelease --stacktrace
 
-      - name: Upload debug APK
+      - name: Verify APK signature (apksigner)
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*arm64*.apk | head -1)
+          echo "APK: $APK"
+          case "$APK" in *unsigned*) echo "::error::APK is unsigned"; exit 1;; esac
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Verify AAB signature (jarsigner)
+        run: |
+          AAB=$(ls app/build/outputs/bundle/release/*.aab | head -1)
+          echo "AAB: $AAB"
+          jarsigner -verify -certs "$AAB" | head -20
+
+      - name: Upload release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: alkang-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: alkang-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload release AAB (Google Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: alkang-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove keystore from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/alkang-upload.p12"

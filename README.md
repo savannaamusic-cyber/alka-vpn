@@ -106,8 +106,8 @@ minimal); rendering pauses off-screen; mascot PNG fallback if WebView fails.
 ## Light APK
 
 ABI splits (arm64-v8a primary, armeabi-v7a, x86_64, universal). Release
-build enables minify + resource shrinking (debug APK remains the CI
-deliverable; no fake signing).
+build enables minify + resource shrinking and is signed with ALKANG's own
+upload key (see Signing).
 
 ## Also included
 
@@ -121,10 +121,29 @@ itself is excluded from the TUN so core sockets never loop.
 
 CI (`.github/workflows/android.yml`): JDK 17, builds hev-socks5-tunnel with
 NDK 26, downloads pinned `libv2ray.aar`, runs unit tests + lint, builds
-debug APK splits, uploads `alkang-debug-apk` artifact.
+signed release APK splits + AAB, verifies signatures with apksigner and
+jarsigner, uploads `alkang-release-apk` and `alkang-release-aab` artifacts.
 Local: download `libv2ray.aar` (AndroidLibXrayLite release v26.12.31) into
 `app/libs/`, build hev-socks5-tunnel into `app/src/main/jniLibs/<abi>/`,
 then `./gradlew assembleDebug`.
+
+## Signing
+
+Release builds are signed with ALKANG's own dedicated upload key
+(RSA 4096, SHA-256, PKCS12, certificate valid until 2056), unique to this
+application and never shared with any other app. The keystore and its
+password live only in GitHub Actions secrets
+(`ALKANG_KEYSTORE_BASE64` / `ALKANG_KEYSTORE_PASSWORD` / `ALKANG_KEY_ALIAS`);
+CI fails instead of producing an unsigned release, verifies the APK with
+apksigner and the AAB with jarsigner, and deletes the keystore from the
+runner afterwards.
+
+Upload-key certificate SHA-256 fingerprint:
+`AF:1D:31:80:D5:06:3E:78:E0:F1:92:0E:47:2C:CC:B0:1C:B0:8D:60:D7:23:D5:25:3F:26:39:4C:72:B7:4D:31`
+
+For Google Play publication, enroll in Play App Signing on first AAB
+upload: this key remains the upload key, while Google generates and holds
+the separate app signing key that signs the APKs delivered to users.
 
 ## Licenses
 
