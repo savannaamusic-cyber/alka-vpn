@@ -108,6 +108,20 @@ object PingResults {
         return carried
     }
 
+    /**
+     * Profiles whose last stored real-delay test failed (realMs < 0).
+     * Untested profiles (no entry / no real result) and stale entries
+     * (config edited since the test) are never included.
+     */
+    fun invalidProfiles(
+        profiles: List<Profile>,
+        results: Map<String, PingEntry>
+    ): List<Profile> = profiles.filter { profile ->
+        val entry = results[profile.id] ?: return@filter false
+        entry.fingerprint == fingerprint(profile) &&
+            entry.realMs != null && entry.realMs < 0
+    }
+
     fun withReal(
         results: Map<String, PingEntry>,
         profile: Profile,

@@ -397,16 +397,18 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         onClick = { toolsOpen = false; vm.removeDuplicates(group) }
                     )
                     DropdownMenuItem(
-                        text = { Text("حذف کانفیگ‌های نامعتبر گروه فعلی (ابتدا آزمایش کنید)") },
+                        text = { Text("حذف کانفیگ‌های نامعتبر گروه فعلی (بر اساس آخرین تست)") },
                         leadingIcon = { Icon(Icons.Filled.NetworkPing, contentDescription = null) },
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = {
                             toolsOpen = false
-                            vm.testGroupForInvalid(group) { failed ->
-                                if (failed.isEmpty()) {
-                                    vm.showNotice("همه کانفیگ‌های گروه معتبرن ✅")
-                                } else invalidCandidates = failed
-                            }
+                            val failed = vm.invalidInGroup(group)
+                            if (failed.isEmpty()) {
+                                vm.showNotice(
+                                    "نامعتبر ذخیره‌شده‌ای نیست؛ اول «آزمایش تأخیر واقعی» " +
+                                        "رو بزن تا نامعتبرها مشخص بشن."
+                                )
+                            } else invalidCandidates = failed
                         }
                     )
                     DropdownMenuItem(
@@ -1011,8 +1013,8 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             title = { Text("کانفیگ‌های نامعتبر", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "آزمایش تأخیر واقعی انجام شد: ${failed.size} کانفیگ پاسخ ندادن " +
-                        "و نامعتبرن. حذف بشن؟"
+                    "بر اساس آخرین آزمایش تأخیر واقعی، ${failed.size} کانفیگ " +
+                        "پاسخ ندادن و نامعتبرن. حذف بشن؟"
                 )
             },
             confirmButton = {

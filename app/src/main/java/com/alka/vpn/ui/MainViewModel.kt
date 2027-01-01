@@ -23,14 +23,12 @@ import com.alka.vpn.settings.EngineMode
 import com.alka.vpn.settings.EngineResolver
 import com.alka.vpn.settings.SettingsRepository
 import com.alka.vpn.xray.LinkParser
+import com.alka.vpn.xray.PingResults
 import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileStore
 import com.alka.vpn.xray.ProfileTools
 import com.alka.vpn.xray.Subscription
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -625,36 +623,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * «حذف کانفیگ‌های نامعتبر (ابتدا آزمایش)»: real-delay test every config
-     * in [group] first, then hand the failed ones to [onResult] so the UI
-     * can confirm before deleting.
+     * «حذف کانفیگ‌های نامعتبر (بر اساس آخرین تست)»: no new test is run.
+     * Invalid = stored real-delay result is a failure (-1). Untested
+     * configs are never returned.
      */
-    fun testGroupForInvalid(group: String, onResult: (List<Profile>) -> Unit) {
-        val targets = ProfileTools.filterGroup(profiles.value, group)
-        if (targets.isEmpty()) {
-            _notice.value = "کانفیگی در این گروه نیست."
-            return
-        }
-        _notice.value = "در حال آزمایش ${targets.size} کانفیگ…"
-        viewModelScope.launch {
-            val failed = coroutineScope {
-                targets.map { profile ->
-                    async {
-                        _pinging.value = _pinging.value + profile.id
-                        val result = pingSemaphore.withPermit {
-                            runCatching { xrayEngine.measureProfileDelay(profile) }
-                                .getOrDefault(-1L)
-                        }
-                        profileStore.recordRealPing(profile, result)
-                        _pinging.value = _pinging.value - profile.id
-                        if (result < 0) profile else null
-                    }
-                }.awaitAll().filterNotNull()
-            }
-            LogStore.log("xray", "Invalid test: ${failed.size}/${targets.size} failed")
-            onResult(failed)
-        }
-    }
+    fun invalidInGroup(group: String): List<Profile> =
+        PingResults.invalidProfiles(
+            ProfileTools.filterGroup(profiles.value, group),
+            profileStore.pingResults.value
+        )
 
     fun deleteProfiles(ids: Set<String>) {
         profileStore.deleteMany(ids)

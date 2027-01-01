@@ -446,6 +446,26 @@ class AlkaUnitTest {
     }
 
     @Test
+    fun pingResults_invalidProfilesUsesStoredFailuresOnly() {
+        val failed = profile("f", "Failed")
+        val ok = profile("ok", "Ok", address = "nl.example.com")
+        val untested = profile("u", "Untested", address = "tr.example.com")
+        val tcpOnly = profile("t", "TcpOnly", address = "us.example.com")
+        var results = PingResults.withReal(emptyMap(), failed, -1L, 1L)
+        results = PingResults.withReal(results, ok, 120L, 1L)
+        results = PingResults.withTcp(results, tcpOnly, -1L, 1L)
+        val all = listOf(failed, ok, untested, tcpOnly)
+        // Only the stored real-delay failure counts; untested and
+        // TCP-only failures are never treated as invalid.
+        assertEquals(listOf("f"), PingResults.invalidProfiles(all, results).map { it.id })
+        // Edited since the test: stale failure no longer counts.
+        assertTrue(
+            PingResults.invalidProfiles(listOf(failed.copy(port = 8443)), results).isEmpty()
+        )
+        assertTrue(PingResults.invalidProfiles(all, emptyMap()).isEmpty())
+    }
+
+    @Test
     fun pingResults_pruneDropsDeletedAndEditedKeepsRenamed() {
         val a = profile("a", "One")
         val b = profile("b", "Two", address = "nl.example.com")
