@@ -3,10 +3,9 @@ package com.alka.vpn.engine
 import android.content.Context
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.settings.AppSettings
-import com.tim.basevpn.connection.VpnServiceConnection
 import com.tim.basevpn.state.ConnectionState
 import com.tim.openvpn.configuration.OpenVPNConfig
-import com.tim.openvpn.service.OpenVPNService
+import com.tim.openvpn.connection.OpenVPNVpnConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,12 +33,9 @@ class OpenVpnEngine(
     @Volatile private var pendingPassword: String = ""
     private var locationJob: Job? = null
 
-    private val connection = VpnServiceConnection(
-        appContext,
-        OpenVPNService::class.java,
-        { connectionState -> onConnectionState(connectionState) },
-        scope
-    )
+    private val connection = OpenVPNVpnConnection(appContext) { connectionState ->
+        onConnectionState(connectionState)
+    }
 
     override fun isConfigured(): Boolean = store.selected() != null
 
@@ -179,7 +175,6 @@ class OpenVpnEngine(
         }
         runCatching { connection.stop() }
             .onFailure { LogStore.log("openvpn", "Stop failed: ${it.message}") }
-        runCatching { OpenVPNService.stopService(appContext) }
         delay(400)
         _state.value = EngineState.Disconnected
         LogStore.log("openvpn", "Disconnected")
