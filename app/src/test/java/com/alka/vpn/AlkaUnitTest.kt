@@ -8,6 +8,8 @@ import com.alka.vpn.engine.WarpApi
 import com.alka.vpn.engine.WarpConfig
 import com.alka.vpn.engine.X25519
 import com.alka.vpn.engine.ReconnectPolicy
+import com.alka.vpn.engine.SessionOwnership
+import com.alka.vpn.engine.SessionPolicy
 import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.engine.TorBridges
 import com.alka.vpn.engine.CdnLists
@@ -1129,5 +1131,40 @@ class AlkaUnitTest {
             EffectiveEngine.DPI,
             EngineResolver.resolve(EngineMode.DPI, hasSelectedProfile = false)
         )
+    }
+
+    @Test
+    fun sessionOwnership_staleAttemptCannotTeardownNewSession() {
+        val ownership = SessionOwnership()
+        ownership.claim(1)
+        assertTrue(ownership.owns(1))
+        assertTrue(SessionPolicy.staleAttemptMayTeardown(ownership.owner, 1))
+        ownership.claim(2)
+        assertFalse(ownership.owns(1))
+        assertFalse(SessionPolicy.staleAttemptMayTeardown(ownership.owner, 1))
+        assertFalse(ownership.release(1))
+        assertTrue(ownership.owns(2))
+        assertTrue(ownership.release(2))
+        assertEquals(0, ownership.owner)
+        assertFalse(ownership.owns(0))
+    }
+
+    @Test
+    fun sessionPolicy_nextStartsOnlyAfterDisconnectAndCleanup() {
+        assertTrue(SessionPolicy.nextSessionMayStart(true, true, false))
+        assertTrue(SessionPolicy.nextSessionMayStart(true, false, true))
+        assertFalse(SessionPolicy.nextSessionMayStart(true, false, false))
+        assertFalse(SessionPolicy.nextSessionMayStart(false, true, true))
+        assertFalse(SessionPolicy.nextSessionMayStart(false, false, false))
+    }
+
+    @Test
+    fun sessionOwnership_cancelThenReconnectSequence() {
+        val ownership = SessionOwnership()
+        ownership.claim(10)
+        ownership.clear()
+        ownership.claim(11)
+        assertFalse(SessionPolicy.staleAttemptMayTeardown(ownership.owner, 10))
+        assertTrue(SessionPolicy.staleAttemptMayTeardown(ownership.owner, 11))
     }
 }

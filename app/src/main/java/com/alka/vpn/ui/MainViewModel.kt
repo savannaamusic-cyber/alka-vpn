@@ -42,8 +42,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -139,11 +142,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var sessionGen = 0
     private var connectJob: Job? = null
     private var disconnectJob: Job? = null
+    private val sessionMutex = Mutex()
     private var watchdogJob: Job? = null
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 3.2.2 started")
+        LogStore.log("app", "ALKANG 4.4.0 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -360,11 +364,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ) {
                 attempt++
                 LogStore.log("watchdog", "Reconnect attempt $attempt/$MAX_RECONNECT_ATTEMPTS")
-                runCatching { engine.disconnect() }
-                delay(500)
-                if (!wantConnected) break
-                refreshEffectiveEngine()
-                runCatching { engine.connect(settings.value) }
+                sessionMutex.withLock {
+                    if (!wantConnected) return@withLock
+                    runCatching { engine.disconnect() }
+                    delay(500)
+                    if (!wantConnected) return@withLock
+                    refreshEffectiveEngine()
+                    runCatching { engine.connect(settings.value) }
+                }
                 if (engineState.value is EngineState.Connected) break
                 if (!wantConnected) break
                 delay(backoff)
@@ -398,23 +405,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun manualDisconnect() {
         val session = ++sessionGen
         wantConnected = false
-        combinedJob?.cancel()
+        val pendingConnect = connectJob
+        connectJob = null
         combinedJob = null
         _combinedStep.value = null
         reconnectJob?.cancel()
         reconnectJob = null
         stopWatchdog()
+        stopStats()
         _engineState.value = EngineState.Disconnecting
+        val previousDisconnect = disconnectJob
         disconnectJob = viewModelScope.launch {
-            runCatching { xrayEngine.disconnect() }
-            runCatching { torEngine.disconnect() }
-            runCatching { warpEngine.disconnect() }
-            runCatching { dpiEngine.disconnect() }
+            previousDisconnect?.join()
+            withContext(Dispatchers.IO) {
+                runCatching { xrayEngine.requestCancel() }
+                runCatching { torEngine.requestCancel() }
+                runCatching { warpEngine.requestCancel() }
+                runCatching { dpiEngine.requestCancel() }
+            }
+            pendingConnect?.cancel()
+            val serialized = withTimeoutOrNull(10_000) {
+                sessionMutex.withLock {
+                    withTimeoutOrNull(3_000) { pendingConnect?.join() }
+                    disconnectAllEngines()
+                    AlkaVpnService.stop(getApplication())
+                }
+            }
+            if (serialized == null) {
+                LogStore.log("app", "Disconnect forced after timeout")
+                disconnectAllEngines()
+                AlkaVpnService.stop(getApplication())
+            }
             if (session == sessionGen) {
                 _combinedStep.value = null
                 _engineState.value = EngineState.Disconnected
             }
         }
+    }
+
+    private suspend fun disconnectAllEngines() {
+        withTimeoutOrNull(8_000) { runCatching { xrayEngine.disconnect() } }
+        withTimeoutOrNull(8_000) { runCatching { torEngine.disconnect() } }
+        withTimeoutOrNull(8_000) { runCatching { warpEngine.disconnect() } }
+        withTimeoutOrNull(8_000) { runCatching { dpiEngine.disconnect() } }
     }
 
     fun onConnectTap() {
@@ -441,16 +474,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (settings.value.combinedMode) {
             combinedJob = viewModelScope.launch {
                 pendingDisconnect?.join()
-                if (session != sessionGen || !wantConnected) return@launch
-                connectCombined(session)
+                sessionMutex.withLock {
+                    if (session != sessionGen || !wantConnected) return@withLock
+                    connectCombined(session)
+                }
             }
             connectJob = combinedJob
         } else {
             connectJob = viewModelScope.launch {
                 pendingDisconnect?.join()
-                if (session != sessionGen || !wantConnected) return@launch
-                refreshEffectiveEngine()
-                engine.connect(settings.value)
+                sessionMutex.withLock {
+                    if (session != sessionGen || !wantConnected) return@withLock
+                    refreshEffectiveEngine()
+                    engine.connect(settings.value)
+                }
             }
         }
     }
@@ -509,14 +546,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun restartService() {
         when (engineState.value) {
             is EngineState.Connected, EngineState.Connecting -> {
+                val session = ++sessionGen
                 wantConnected = true
                 reconnectJob?.cancel()
                 LogStore.log("app", "Restart service requested")
-                viewModelScope.launch {
-                    runCatching { engine.disconnect() }
-                    delay(600)
-                    refreshEffectiveEngine()
-                    if (wantConnected) runCatching { engine.connect(settings.value) }
+                val pendingDisconnect = disconnectJob
+                connectJob = viewModelScope.launch {
+                    pendingDisconnect?.join()
+                    withContext(Dispatchers.IO) {
+                        runCatching { engine.requestCancel() }
+                    }
+                    sessionMutex.withLock {
+                        if (session != sessionGen || !wantConnected) return@withLock
+                        runCatching { engine.disconnect() }
+                        delay(600)
+                        refreshEffectiveEngine()
+                        if (wantConnected && session == sessionGen) {
+                            runCatching { engine.connect(settings.value) }
+                        }
+                    }
                 }
             }
             else -> _notice.value = "اول وصل شو."

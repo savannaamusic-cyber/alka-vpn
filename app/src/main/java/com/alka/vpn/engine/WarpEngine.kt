@@ -37,6 +37,9 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     @Volatile private var masqueActive = false
     @Volatile private var connectToken = 0
     @Volatile private var latestAttemptGen = 0
+    private val coreOwnership = SessionOwnership()
+    private val masqueOwnership = SessionOwnership()
+    @Volatile private var tunToken = 0
 
     override fun isConfigured(): Boolean = true
 
@@ -102,6 +105,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         _state.value = EngineState.Connecting
+        AlkaVpnService.start(appContext)
         LogStore.log("warp", "Connect requested ($label, cdn=$useCdn)")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
@@ -137,7 +141,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                         lastError = e
                         LogStore.log("warp", "Endpoint $endpoint failed: ${e.message}")
                     }
-                    teardown()
+                    teardown(gen)
                     if (System.currentTimeMillis() >= deadline) break
                     if (endpointIndex < endpoints.lastIndex) delay(700)
                 }
@@ -166,7 +170,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 return false
             }
             LogStore.log("warp", "Connect cancelled by user")
-            withContext(Dispatchers.IO) { teardown() }
+            withContext(Dispatchers.IO) { teardown(gen) }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
             return false
@@ -176,7 +180,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 return false
             }
             LogStore.log("warp", "Connect failed ($label): ${e.message}")
-            withContext(Dispatchers.IO) { teardown() }
+            withContext(Dispatchers.IO) { teardown(gen) }
             AlkaVpnService.stop(appContext)
             if (gen != generation || !reportFailure) {
                 if (_state.value !is EngineState.Connected) {
@@ -202,6 +206,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + MASQUE_TIMEOUT_MS
         _state.value = EngineState.Connecting
+        AlkaVpnService.start(appContext)
         LogStore.log("warp", "Connect requested (MASQUE, cdn=$useCdn)")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
@@ -232,7 +237,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                     val (ip, http2) = attempt
                     checkAttempt(gen, deadline)
                     try {
-                        startMasqueProcess(config, ip, http2, manualDomains.firstOrNull(), settings)
+                        startMasqueProcess(config, ip, http2, manualDomains.firstOrNull(), settings, gen)
                         trace = verifyWarp(
                             MASQUE_SOCKS_PORT,
                             minOf(deadline, System.currentTimeMillis() + 14_000),
@@ -249,15 +254,16 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                             "MASQUE attempt ip=${ip ?: "default"} http2=$http2 failed: ${e.message}"
                         )
                     }
-                    stopMasqueProcess()
-                    SocksTun.stop(appContext)
+                    stopMasqueProcess(gen)
+                    SocksTun.stop(appContext, tunToken.takeIf { it != 0 })
+                    tunToken = 0
                     if (System.currentTimeMillis() >= deadline) break
                     if (attemptIndex < attempts.lastIndex) delay(700)
                 }
                 val verified = trace ?: throw (lastError
                     ?: IllegalStateException("وارپ MASQUE وصل نشد"))
                 checkAttempt(gen, deadline)
-                SocksTun.start(appContext, settings, MASQUE_SOCKS_PORT)
+                tunToken = SocksTun.start(appContext, settings, MASQUE_SOCKS_PORT)
                 if (gen != generation) throw ConnectCancelled()
                 val since = System.currentTimeMillis()
                 val exitIp = verified["ip"]
@@ -281,7 +287,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 return false
             }
             LogStore.log("warp", "MASQUE connect cancelled by user")
-            withContext(Dispatchers.IO) { teardownMasque() }
+            withContext(Dispatchers.IO) { teardownMasque(gen) }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
             return false
@@ -291,7 +297,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 return false
             }
             LogStore.log("warp", "MASQUE connect failed: ${e.message}")
-            withContext(Dispatchers.IO) { teardownMasque() }
+            withContext(Dispatchers.IO) { teardownMasque(gen) }
             AlkaVpnService.stop(appContext)
             if (gen != generation || !reportFailure) {
                 if (_state.value !is EngineState.Connected) {
@@ -329,9 +335,14 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         reader.isDaemon = true
         reader.start()
         val limit = minOf(deadline, System.currentTimeMillis() + 30_000)
-        while (process.isAlive && System.currentTimeMillis() < limit) {
-            checkAttempt(gen, deadline)
-            Thread.sleep(300)
+        try {
+            while (process.isAlive && System.currentTimeMillis() < limit) {
+                checkAttempt(gen, deadline)
+                Thread.sleep(300)
+            }
+        } catch (e: Exception) {
+            NativeProcess.stop(process)
+            throw e
         }
         if (process.isAlive) {
             process.destroyForcibly()
@@ -353,7 +364,8 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         endpointIp: String?,
         http2: Boolean,
         sni: String?,
-        settings: AppSettings
+        settings: AppSettings,
+        gen: Int
     ) {
         stopMasqueProcess()
         val runConfig = if (endpointIp == null) {
@@ -386,6 +398,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
             throw IllegalStateException("هسته MASQUE اجرا نشد: ${e.message}")
         }
         masqueProcess = process
+        masqueOwnership.claim(gen)
         scope.launch(Dispatchers.IO) {
             runCatching {
                 process.inputStream.bufferedReader().forEachLine { line ->
@@ -410,25 +423,21 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         throw IllegalStateException("پورت SOCKS هسته MASQUE باز نشد")
     }
 
-    private fun stopMasqueProcess() {
+    private fun stopMasqueProcess(gen: Int? = null) {
+        if (gen != null && masqueProcess != null && !masqueOwnership.owns(gen)) return
+        masqueOwnership.clear()
         val process = masqueProcess
         masqueProcess = null
-        if (process != null) {
-            runCatching { process.destroy() }
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
-                        process.destroyForcibly()
-                    }
-                }
-            }
-        }
+        NativeProcess.stop(process)
     }
 
-    private fun teardownMasque() {
-        SocksTun.stop(appContext)
-        stopMasqueProcess()
-        masqueActive = false
+    private fun teardownMasque(gen: Int? = null) {
+        if (gen == null || masqueOwnership.owns(gen)) {
+            SocksTun.stop(appContext, tunToken.takeIf { it != 0 })
+            tunToken = 0
+            masqueActive = false
+        }
+        stopMasqueProcess(gen)
     }
 
     private fun shortError(e: Exception): String {
@@ -534,6 +543,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         }
         val core = Libv2ray.newCoreController(handler)
         controller = core
+        coreOwnership.claim(gen)
         val config = WarpConfig.build(
             account = account,
             endpoint = endpoint,
@@ -640,7 +650,9 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         }
     }
 
-    private fun teardown() {
+    private fun teardown(gen: Int? = null) {
+        if (gen != null && controller != null && !coreOwnership.owns(gen)) return
+        coreOwnership.clear()
         runCatching { controller?.stopLoop() }
         controller = null
         val fd = tunFd
@@ -648,6 +660,16 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
         if (fd >= 0) {
             runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
                 .onFailure { LogStore.log("warp", "TUN fd close failed: ${it.message}") }
+        }
+    }
+
+    override fun requestCancel() {
+        connectToken++
+        generation++
+        teardown()
+        teardownMasque()
+        if (_state.value !is EngineState.Connected) {
+            _state.value = EngineState.Disconnected
         }
     }
 

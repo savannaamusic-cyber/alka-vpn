@@ -56,6 +56,7 @@ class AlkaVpnService : VpnService() {
     }
 
     fun stopNow() {
+        engineTeardown = null
         closeTunnel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         runCatching {
@@ -112,6 +113,7 @@ class AlkaVpnService : VpnService() {
         if (settings.splitMode != SplitMode.INCLUDE) {
             runCatching { builder.addDisallowedApplication(packageName) }
         }
+        closeTunnel()
         tunInterface = builder.establish()
         LogStore.log("service", "TUN interface ${if (tunInterface != null) "established" else "failed"}")
         return tunInterface
@@ -185,15 +187,8 @@ class AlkaVpnService : VpnService() {
         }
 
         fun stop(context: Context) {
-
-            val svc = instance
-            if (svc != null) {
-                svc.stopNow()
-            } else {
-                val intent = Intent(context, AlkaVpnService::class.java)
-                    .setAction(ACTION_STOP)
-                runCatching { context.startService(intent) }
-            }
+            engineTeardown = null
+            instance?.stopNow()
             runCatching {
                 context.getSystemService(NotificationManager::class.java)
                     ?.cancel(NOTIFICATION_ID)
@@ -206,21 +201,7 @@ class AlkaVpnService : VpnService() {
             text: String,
             connected: Boolean
         ) {
-            val appContext = context.applicationContext
-            val svc = instance
-            if (svc != null) {
-                svc.startForegroundWith(title, text, connected)
-            } else {
-                val intent = Intent(appContext, AlkaVpnService::class.java)
-                    .setAction(ACTION_UPDATE)
-                    .putExtra(EXTRA_TITLE, title)
-                    .putExtra(EXTRA_TEXT, text)
-                    .putExtra(EXTRA_CONNECTED, connected)
-                runCatching {
-                    if (Build.VERSION.SDK_INT >= 26) appContext.startForegroundService(intent)
-                    else appContext.startService(intent)
-                }.onFailure { LogStore.log("service", "notify failed: ${it.message}") }
-            }
+            instance?.startForegroundWith(title, text, connected)
         }
 
         private fun ensureChannel(context: Context) {

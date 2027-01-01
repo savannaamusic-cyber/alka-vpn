@@ -39,4 +39,5 @@ interface VpnEngine {
     fun isConfigured(): Boolean
     suspend fun connect(settings: AppSettings)
     suspend fun disconnect()
+    fun requestCancel()
 }

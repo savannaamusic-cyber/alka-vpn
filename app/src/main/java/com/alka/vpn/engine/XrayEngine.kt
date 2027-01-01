@@ -39,6 +39,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
 
     @Volatile private var generation = 0
     @Volatile private var latestAttemptGen = 0
+    private val coreOwnership = SessionOwnership()
 
     override fun isConfigured(): Boolean = profileStore.selected() != null
 
@@ -65,6 +66,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         val timeoutSec = settings.connectTimeoutSec.coerceIn(10, 25)
         val deadline = System.currentTimeMillis() + timeoutSec * 1000L
         _state.value = EngineState.Connecting
+        AlkaVpnService.start(appContext)
         LogStore.log("xray", "Connect requested: ${profile.name} (${profile.summary()}), timeout ${timeoutSec}s")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
@@ -93,7 +95,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 return
             }
             LogStore.log("xray", "Connect cancelled by user")
-            withContext(Dispatchers.IO) { teardown() }
+            withContext(Dispatchers.IO) { teardown(gen) }
             AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
         } catch (e: Exception) {
@@ -102,7 +104,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 return
             }
             LogStore.log("xray", "Connect failed: ${e.message}")
-            withContext(Dispatchers.IO) { teardown() }
+            withContext(Dispatchers.IO) { teardown(gen) }
             AlkaVpnService.stop(appContext)
             if (gen != generation) {
                 if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
@@ -220,6 +222,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         }
         val core = Libv2ray.newCoreController(handler)
         controller = core
+        coreOwnership.claim(gen)
         val config = XrayConfig.build(
             profile, settings.tunnelDnsServers(), mtu = settings.mtu,
             withTun = true, options = activeOptions
@@ -320,10 +323,11 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         }
     }
 
-    private fun stopCore() {
+    private fun stopCore(gen: Int? = null) {
+        if (gen != null && !coreOwnership.owns(gen)) return
+        coreOwnership.clear()
         runCatching { controller?.stopLoop() }
         controller = null
-
         val fd = tunFd
         tunFd = -1
         if (fd >= 0) {
@@ -332,8 +336,16 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         }
     }
 
-    private fun teardown() {
-        stopCore()
+    private fun teardown(gen: Int? = null) {
+        stopCore(gen)
+    }
+
+    override fun requestCancel() {
+        generation++
+        teardown()
+        if (_state.value !is EngineState.Connected) {
+            _state.value = EngineState.Disconnected
+        }
     }
 
     private fun checkAttempt(gen: Int, deadline: Long) {

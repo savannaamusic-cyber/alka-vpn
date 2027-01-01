@@ -55,6 +55,8 @@ class DpiEngine(context: Context) : VpnEngine {
     @Volatile private var process: Process? = null
     @Volatile private var generation = 0
     @Volatile private var latestAttemptGen = 0
+    private val processOwnership = SessionOwnership()
+    @Volatile private var tunToken = 0
 
     override fun isConfigured(): Boolean = true
 
@@ -71,6 +73,7 @@ class DpiEngine(context: Context) : VpnEngine {
         AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         _state.value = EngineState.Connecting
+        AlkaVpnService.start(appContext)
         LogStore.log("dpi", "Connect requested, preset ${settings.dpiPreset}")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
@@ -81,7 +84,7 @@ class DpiEngine(context: Context) : VpnEngine {
                 startProxy(settings.dpiPreset, deadline, gen)
                 val latency = verifyTraffic(deadline, gen)
                 checkAttempt(gen, deadline)
-                SocksTun.start(appContext, settings, SOCKS_PORT)
+                tunToken = SocksTun.start(appContext, settings, SOCKS_PORT)
                 checkAttempt(gen, deadline)
                 val since = System.currentTimeMillis()
                 _state.value = EngineState.Connected(
@@ -105,7 +108,8 @@ class DpiEngine(context: Context) : VpnEngine {
                 return
             }
             LogStore.log("dpi", "Connect cancelled by user")
-            withContext(Dispatchers.IO) { teardown() }
+            withContext(Dispatchers.IO) { teardown(gen) }
+            AlkaVpnService.stop(appContext)
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
         } catch (e: Exception) {
             if (gen != latestAttemptGen) {
@@ -113,7 +117,8 @@ class DpiEngine(context: Context) : VpnEngine {
                 return
             }
             LogStore.log("dpi", "Connect failed: ${e.message}")
-            withContext(Dispatchers.IO) { teardown() }
+            withContext(Dispatchers.IO) { teardown(gen) }
+            AlkaVpnService.stop(appContext)
             if (gen != generation) {
                 if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
             } else {
@@ -171,6 +176,7 @@ class DpiEngine(context: Context) : VpnEngine {
             throw IllegalStateException("هسته DPI اجرا نشد: ${e.message}")
         }
         process = started
+        processOwnership.claim(gen)
         scope.launch(Dispatchers.IO) {
             runCatching {
                 started.inputStream.bufferedReader().forEachLine { line ->
@@ -224,24 +230,28 @@ class DpiEngine(context: Context) : VpnEngine {
         }
     }
 
-    private fun stopProcess() {
+    private fun stopProcess(gen: Int? = null) {
+        if (gen != null && !processOwnership.owns(gen)) return
+        processOwnership.clear()
         val running = process
         process = null
-        if (running != null) {
-            runCatching { running.destroy() }
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    if (!running.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
-                        running.destroyForcibly()
-                    }
-                }
-            }
-        }
+        NativeProcess.stop(running)
     }
 
-    private fun teardown() {
-        SocksTun.stop(appContext)
-        stopProcess()
+    private fun teardown(gen: Int? = null) {
+        if (gen == null || processOwnership.owns(gen) || tunToken != 0) {
+            SocksTun.stop(appContext, tunToken.takeIf { it != 0 })
+            if (gen == null || processOwnership.owns(gen)) tunToken = 0
+        }
+        stopProcess(gen)
+    }
+
+    override fun requestCancel() {
+        generation++
+        teardown()
+        if (_state.value !is EngineState.Connected) {
+            _state.value = EngineState.Disconnected
+        }
     }
 
     private fun checkAttempt(gen: Int, deadline: Long) {

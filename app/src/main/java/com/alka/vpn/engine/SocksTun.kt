@@ -15,8 +15,13 @@ object SocksTun {
 
     @Volatile private var running = false
     @Volatile private var tunFd: Int = -1
+    @Volatile private var ownerToken = 0
+    private var nextToken = 0
 
-    suspend fun start(context: Context, settings: AppSettings, socksPort: Int) {
+    suspend fun start(context: Context, settings: AppSettings, socksPort: Int): Int {
+        stop(context)
+        val token = synchronized(this) { ++nextToken }
+        ownerToken = token
         val appContext = context.applicationContext
         AlkaVpnService.start(appContext)
         var service = AlkaVpnService.instance
@@ -50,14 +55,17 @@ object SocksTun {
             }
         } catch (e: Exception) {
 
-            stop(appContext)
+            stop(appContext, token)
             throw e
         }
         running = true
         LogStore.log("tun", "TUN + tun2socks running (socks :$socksPort, MTU ${settings.mtu})")
+        return token
     }
 
-    fun stop(context: Context) {
+    fun stop(context: Context, token: Int? = null) {
+        if (token != null && token != ownerToken) return
+        ownerToken = 0
         runCatching { TProxyService.TProxyStopService() }
         running = false
 

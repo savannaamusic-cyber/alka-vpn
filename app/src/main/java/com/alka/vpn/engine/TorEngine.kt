@@ -33,6 +33,8 @@ class TorEngine(context: Context) : VpnEngine {
     @Volatile private var generation = 0
     @Volatile private var latestAttemptGen = 0
     @Volatile private var ptProcesses: List<Process> = emptyList()
+    private val artiOwnership = SessionOwnership()
+    @Volatile private var tunToken = 0
 
     override fun isConfigured(): Boolean = true
 
@@ -65,6 +67,7 @@ class TorEngine(context: Context) : VpnEngine {
             return
         }
         _state.value = EngineState.Connecting
+        AlkaVpnService.start(appContext)
         LogStore.log(
             "tor",
             "Connect requested, mode=${settings.torConnectMode}, " +
@@ -87,7 +90,7 @@ class TorEngine(context: Context) : VpnEngine {
                     )
                     val deadline = System.currentTimeMillis() + attempt.timeoutMs
                     try {
-                        stopArtiAndTransports()
+                        stopArtiAndTransports(gen)
                         startAttempt(attempt, deadline, gen)
                         waitForSocksPort(deadline, gen)
                         val exit = waitForTorBootstrap(deadline, gen)
@@ -119,7 +122,7 @@ class TorEngine(context: Context) : VpnEngine {
                             "tor",
                             "Attempt ${attempt.methodLabel} failed: ${e.message}"
                         )
-                        stopArtiAndTransports()
+                        stopArtiAndTransports(gen)
                     }
                 }
                 throw lastFailure ?: ConnectTimeout()
@@ -130,7 +133,7 @@ class TorEngine(context: Context) : VpnEngine {
                 return
             }
             LogStore.log("tor", "Connect cancelled by user")
-            teardown()
+            withContext(Dispatchers.IO) { teardown(gen) }
             AlkaVpnService.stop(appContext)
             _method.value = null
             if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
@@ -140,18 +143,19 @@ class TorEngine(context: Context) : VpnEngine {
                 return
             }
             LogStore.log("tor", "Connect failed: ${e.message}")
-            teardown()
+            withContext(Dispatchers.IO) { teardown(gen) }
             AlkaVpnService.stop(appContext)
             _method.value = null
             if (gen != generation) {
                 if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
             } else {
-                _state.value = EngineState.Error(
+                val error = EngineState.Error(
                     "Tor وصل نشد. اینترنتت رو چک کن یا پل رو بذار روی «خودکار»."
                 )
+                _state.value = error
                 scope.launch {
                     delay(2_600)
-                    if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
+                    if (_state.value === error) _state.value = EngineState.Disconnected
                 }
             }
         }
@@ -240,6 +244,7 @@ class TorEngine(context: Context) : VpnEngine {
             throw IllegalStateException("$name transport failed to start: ${e.message}")
         }
         ptProcesses = ptProcesses + process
+        artiOwnership.claim(gen)
         scope.launch(Dispatchers.IO) {
             runCatching {
                 process.errorStream.bufferedReader().forEachLine { line ->
@@ -310,14 +315,21 @@ class TorEngine(context: Context) : VpnEngine {
         obfs4Port?.let { builder.setObfs4Port(it) }
         snowflakePort?.let { builder.setSnowflakePort(it) }
         val proxy = builder.build()
-        proxy.start()
         arti = proxy
+        artiOwnership.claim(gen)
+        proxy.start()
         LogStore.log("tor", "Arti started, SOCKS on 127.0.0.1:${proxy.socksPort}")
     }
 
-    private fun stopArtiAndTransports() {
+    private fun stopArtiAndTransports(gen: Int? = null) {
+        if (gen != null && arti != null && !artiOwnership.owns(gen)) return
+        if (gen != null && ptProcesses.isNotEmpty() && !artiOwnership.owns(gen)) return
+        artiOwnership.clear()
         runCatching { arti?.stop() }
         arti = null
+        val processes = ptProcesses
+        ptProcesses = emptyList()
+        processes.forEach { NativeProcess.stop(it) }
         val limit = System.currentTimeMillis() + 3_000
         while (System.currentTimeMillis() < limit) {
             val open = runCatching {
@@ -326,19 +338,6 @@ class TorEngine(context: Context) : VpnEngine {
             }.getOrDefault(false)
             if (!open) break
             Thread.sleep(200)
-        }
-        val processes = ptProcesses
-        ptProcesses = emptyList()
-        for (process in processes) {
-            runCatching { process.outputStream.close() }
-            runCatching { process.destroy() }
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
-                        process.destroyForcibly()
-                    }
-                }
-            }
         }
     }
 
@@ -393,14 +392,26 @@ class TorEngine(context: Context) : VpnEngine {
     }
 
     private suspend fun startTun(settings: AppSettings) {
-        SocksTun.start(appContext, settings, SOCKS_PORT)
+        tunToken = SocksTun.start(appContext, settings, SOCKS_PORT)
         tunRunning = true
     }
 
-    private fun teardown() {
-        SocksTun.stop(appContext)
-        tunRunning = false
-        stopArtiAndTransports()
+    private fun teardown(gen: Int? = null) {
+        if (gen == null || artiOwnership.owns(gen)) {
+            SocksTun.stop(appContext, tunToken.takeIf { it != 0 })
+            tunToken = 0
+            tunRunning = false
+        }
+        stopArtiAndTransports(gen)
+    }
+
+    override fun requestCancel() {
+        generation++
+        teardown()
+        _method.value = null
+        if (_state.value !is EngineState.Connected) {
+            _state.value = EngineState.Disconnected
+        }
     }
 
     private fun checkAttempt(gen: Int, deadline: Long) {
