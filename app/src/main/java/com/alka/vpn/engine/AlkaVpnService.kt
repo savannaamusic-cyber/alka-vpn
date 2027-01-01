@@ -19,13 +19,17 @@ import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.SplitMode
 
 /**
- * Android VpnService host for the tunnel.
+ * Android VpnService host for the tunnel + the ongoing status notification.
  *
- * The TUN interface is established ONLY when the engine has a real tunnel to
- * attach (TorEngine after Tor bootstrap, or PsiphonEngine with credentials).
- * This service never claims
- * traffic is tunneled on its own: without the engine, no interface is created
- * and no routes/DNS are changed.
+ * The TUN interface is established ONLY when an engine has a real tunnel to
+ * attach (Tor after bootstrap, Xray core with its tun inbound). This service
+ * never claims traffic is tunneled on its own.
+ *
+ * Notification: foreground-service notification showing the REAL state
+ * (connecting / connected with server + exit IP/country when known) and a
+ * «قطع اتصال» action that asks the ViewModel to disconnect. Removed on
+ * disconnect/error. If POST_NOTIFICATIONS is denied on Android 13+ the
+ * service still runs; the notification is simply not shown by the system.
  */
 class AlkaVpnService : VpnService() {
 
@@ -34,6 +38,7 @@ class AlkaVpnService : VpnService() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        ensureChannel(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -43,39 +48,40 @@ class AlkaVpnService : VpnService() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
-            else -> startForegroundWithNotification()
+            ACTION_DISCONNECT -> {
+                LogStore.log("service", "Disconnect requested from notification")
+                onDisconnectRequest?.invoke()
+            }
+            ACTION_UPDATE -> {
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: "ALKANG"
+                val text = intent.getStringExtra(EXTRA_TEXT) ?: ""
+                val connected = intent.getBooleanExtra(EXTRA_CONNECTED, false)
+                startForegroundWith(title, text, connected)
+            }
+            else -> startForegroundWith("ALKANG", "در حال اتصال…", connected = false)
         }
         return START_STICKY
     }
 
-    private fun startForegroundWithNotification() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "ALKANG", NotificationManager.IMPORTANCE_LOW)
-        )
-        val openIntent = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("ALKANG")
-            .setContentText("تونل VPN فعال است")
-            .setContentIntent(openIntent)
-            .setOngoing(true)
-            .build()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+    private fun startForegroundWith(title: String, text: String, connected: Boolean) {
+        ensureChannel(this)
+        val notification = buildNotification(this, title, text, connected)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(
+                    NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }.onFailure { LogStore.log("service", "startForeground failed: ${it.message}") }
     }
 
     /**
      * Builds the TUN interface from user settings (DNS, MTU, split tunneling)
-     * and returns its fd for the tunnel core to use. Called by the engine only
-     * once a real tunnel is being established.
+     * and returns it for the tunnel core. Called by an engine only once a
+     * real tunnel is being established.
      */
     fun establishInterface(
         settings: AppSettings,
@@ -90,6 +96,7 @@ class AlkaVpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addAddress(ipv6Address, 128)
             .addRoute("::", 0)
+            .setBlocking(false)
         dnsServers.forEach { dns ->
             runCatching { builder.addDnsServer(dns) }
                 .onFailure { LogStore.log("service", "Invalid DNS server skipped") }
@@ -105,8 +112,9 @@ class AlkaVpnService : VpnService() {
             }
             SplitMode.OFF -> Unit
         }
-        // Never route our own traffic (Arti SOCKS + connectivity check) into
-        // the TUN — that would loop. In INCLUDE mode we are simply not added.
+        // Never route our own traffic into the TUN — the cores' sockets must
+        // reach the server directly or the tunnel loops. In INCLUDE mode we
+        // are simply not added to the allowed list.
         if (settings.splitMode != SplitMode.INCLUDE) {
             runCatching { builder.addDisallowedApplication(packageName) }
         }
@@ -127,7 +135,9 @@ class AlkaVpnService : VpnService() {
 
     override fun onRevoke() {
         LogStore.log("service", "VPN permission revoked by system")
+        onDisconnectRequest?.invoke()
         closeTunnel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         super.onRevoke()
     }
@@ -139,25 +149,118 @@ class AlkaVpnService : VpnService() {
     }
 
     companion object {
-        /** Live service instance so the engine can establish the TUN. */
+        /** Live service instance so engines can establish the TUN. */
         @Volatile
         var instance: AlkaVpnService? = null
             private set
+
+        /** Set by the ViewModel; invoked by the notification «قطع اتصال» action. */
+        @Volatile
+        var onDisconnectRequest: (() -> Unit)? = null
 
         private const val CHANNEL_ID = "alka_vpn"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_START = "com.alka.vpn.START"
         const val ACTION_STOP = "com.alka.vpn.STOP"
+        const val ACTION_UPDATE = "com.alka.vpn.UPDATE"
+        const val ACTION_DISCONNECT = "com.alka.vpn.DISCONNECT"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_TEXT = "text"
+        private const val EXTRA_CONNECTED = "connected"
 
         fun start(context: Context) {
             val intent = Intent(context, AlkaVpnService::class.java).setAction(ACTION_START)
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
-            else context.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+                else context.startService(intent)
+            }.onFailure { LogStore.log("service", "start failed: ${it.message}") }
         }
 
         fun stop(context: Context) {
             val intent = Intent(context, AlkaVpnService::class.java).setAction(ACTION_STOP)
-            context.startService(intent)
+            runCatching { context.startService(intent) }
+            // Also clear any posted notification immediately.
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)
+                    ?.cancel(NOTIFICATION_ID)
+            }
+        }
+
+        /**
+         * Update the ongoing notification with the real state. Safe to call
+         * before the service instance exists (starts it as foreground).
+         */
+        fun updateNotification(
+            context: Context,
+            title: String,
+            text: String,
+            connected: Boolean
+        ) {
+            val appContext = context.applicationContext
+            val svc = instance
+            if (svc != null) {
+                svc.startForegroundWith(title, text, connected)
+            } else {
+                val intent = Intent(appContext, AlkaVpnService::class.java)
+                    .setAction(ACTION_UPDATE)
+                    .putExtra(EXTRA_TITLE, title)
+                    .putExtra(EXTRA_TEXT, text)
+                    .putExtra(EXTRA_CONNECTED, connected)
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= 26) appContext.startForegroundService(intent)
+                    else appContext.startService(intent)
+                }.onFailure { LogStore.log("service", "notify failed: ${it.message}") }
+            }
+        }
+
+        private fun ensureChannel(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_ID, "وضعیت اتصال ALKANG",
+                        NotificationManager.IMPORTANCE_LOW
+                    ).apply {
+                        description = "وضعیت واقعی تونل VPN و دکمه قطع اتصال"
+                        setShowBadge(false)
+                    }
+                )
+            }
+        }
+
+        private fun buildNotification(
+            context: Context,
+            title: String,
+            text: String,
+            connected: Boolean
+        ): Notification {
+            val openIntent = PendingIntent.getActivity(
+                context, 0,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val disconnectIntent = PendingIntent.getService(
+                context, 1,
+                Intent(context, AlkaVpnService::class.java).setAction(ACTION_DISCONNECT),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(openIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .apply {
+                    if (connected) {
+                        addAction(0, "قطع اتصال", disconnectIntent)
+                    }
+                }
+                .build()
         }
     }
 }

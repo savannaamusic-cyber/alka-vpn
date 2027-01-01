@@ -12,8 +12,8 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.0"
+        versionCode = 5
+        versionName = "3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ABI selection lives in splits below (abiFilters conflicts with splits).
     }

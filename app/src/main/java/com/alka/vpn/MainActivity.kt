@@ -5,11 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.alka.vpn.ui.AlkaApp
-import com.alka.vpn.ui.AlkaColors
 import com.alka.vpn.ui.AlkaTheme
 import com.alka.vpn.ui.MainViewModel
 
@@ -18,9 +20,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AlkaTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = AlkaColors.Background) {
-                    val vm: MainViewModel = viewModel()
+            val vm: MainViewModel = viewModel()
+            val settings by vm.settings.collectAsState()
+            AlkaTheme(darkTheme = settings.darkTheme) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
                     AlkaApp(vm)
                 }
             }

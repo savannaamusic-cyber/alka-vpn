@@ -41,8 +41,8 @@ class ProfileStore(context: Context) {
     private val _selectedId = MutableStateFlow(prefs.getString("selectedId", null))
     val selectedId: StateFlow<String?> = _selectedId.asStateFlow()
 
-    fun selected(): Profile? =
-        _profiles.value.firstOrNull { it.id == _selectedId.value } ?: _profiles.value.firstOrNull()
+    /** Strictly the user-selected profile; null means "no config" (-> Tor auto). */
+    fun selected(): Profile? = _profiles.value.firstOrNull { it.id == _selectedId.value }
 
     fun select(id: String) {
         _selectedId.value = id
@@ -61,6 +61,20 @@ class ProfileStore(context: Context) {
         val kept = _profiles.value.filter { it.subscriptionId != subscriptionId }
         saveProfiles(kept + newProfiles)
         if (selected() == null && newProfiles.isNotEmpty()) select(newProfiles.first().id)
+        else if (selected() == null) {
+            _selectedId.value = null
+            prefs.edit().putString("selectedId", null).apply()
+        }
+    }
+
+    fun update(profile: Profile) {
+        saveProfiles(_profiles.value.map { if (it.id == profile.id) profile else it })
+    }
+
+    fun deleteAll() {
+        saveProfiles(emptyList())
+        _selectedId.value = null
+        prefs.edit().putString("selectedId", null).apply()
     }
 
     fun delete(id: String) {
@@ -83,6 +97,11 @@ class ProfileStore(context: Context) {
         _subscriptions.value = next
         saveSubscriptions(next)
         saveProfiles(_profiles.value.filter { it.subscriptionId != id })
+        if (selected() == null) {
+            val next = _profiles.value.firstOrNull()
+            _selectedId.value = next?.id
+            prefs.edit().putString("selectedId", next?.id).apply()
+        }
     }
 
     private fun loadProfiles(): List<Profile> = runCatching {

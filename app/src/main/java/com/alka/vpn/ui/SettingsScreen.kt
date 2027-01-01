@@ -1,6 +1,7 @@
 package com.alka.vpn.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -13,15 +14,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -40,7 +42,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.R
-import com.alka.vpn.settings.EngineType
+import com.alka.vpn.settings.EffectiveEngine
+import com.alka.vpn.settings.EngineMode
 
 @Composable
 fun AppSettingsScreen(
@@ -50,104 +53,194 @@ fun AppSettingsScreen(
     onOpenAbout: () -> Unit
 ) {
     val settings by vm.settings.collectAsState()
+    val effective by vm.effectiveEngine.collectAsState()
+    val autoTor by vm.autoTor.collectAsState()
     val context = LocalContext.current
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
-    ) {
-        Text("تنظیمات", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
-        Spacer(Modifier.height(16.dp))
 
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Text(
+            "تنظیمات",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
+        SectionTitle("ظاهر")
         GlassCard(Modifier.fillMaxWidth()) {
-            Column {
-                Text("موتور VPN", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(8.dp))
-                EngineOptionRow(
-                    "V2Ray / Xray (کانفیگ شخصی)",
-                    "هسته قوی Xray با کانفیگ و اشتراک خودت؛ سریع‌ترین گزینه.",
-                    settings.engine == EngineType.XRAY
-                ) { vm.settingsRepo.update { it.copy(engine = EngineType.XRAY) } }
-                EngineOptionRow(
-                    "Tor (رایگان)",
-                    "تونل واقعی از شبکه Tor؛ بدون حساب کاربری، سرعت کمتر.",
-                    settings.engine == EngineType.TOR
-                ) { vm.settingsRepo.update { it.copy(engine = EngineType.TOR) } }
-                EngineOptionRow(
-                    "Psiphon (نیازمند کانفیگ رسمی)",
-                    "نیازمند PropagationChannelId/SponsorId از Psiphon Inc.",
-                    settings.engine == EngineType.PSIPHON
-                ) { vm.settingsRepo.update { it.copy(engine = EngineType.PSIPHON) } }
+            Row(
+                Modifier.fillMaxWidth(),
+                Arrangement.SpaceBetween,
+                Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (settings.darkTheme) "حالت تاریک 🌙" else "حالت روشن ☀️",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "با دکمه خورشید/ماه تم کل برنامه عوض می‌شه و ذخیره می‌مونه.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                ThemeSwitch(
+                    darkTheme = settings.darkTheme,
+                    onToggle = { vm.setDarkTheme(it) },
+                    height = 44.dp
+                )
             }
         }
-        Spacer(Modifier.height(16.dp))
 
+        SectionTitle("موتور اتصال")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    "موتور فعلی: " + when {
+                        effective == EffectiveEngine.XRAY -> "V2Ray / Xray"
+                        autoTor -> "Tor (خودکار — کانفیگی نیست)"
+                        else -> "Tor (رایگان)"
+                    },
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                EngineOptionRow(
+                    "خودکار (پیشنهادی)",
+                    "اگه کانفیگ V2Ray انتخاب شده باشه V2Ray، وگرنه خودکار Tor رایگان",
+                    settings.engineMode == EngineMode.AUTO
+                ) { vm.setEngineMode(EngineMode.AUTO) }
+                EngineOptionRow(
+                    "V2Ray / Xray",
+                    "کانفیگ‌های شخصی تو از بخش «کانفیگ‌ها»؛ اگه کانفیگی نباشه خودکار Tor",
+                    settings.engineMode == EngineMode.XRAY
+                ) { vm.setEngineMode(EngineMode.XRAY) }
+                EngineOptionRow(
+                    "Tor (رایگان)",
+                    "همیشه از شبکه Tor؛ بدون حساب و اشتراک، ولی کندتر",
+                    settings.engineMode == EngineMode.TOR
+                ) { vm.setEngineMode(EngineMode.TOR) }
+            }
+        }
+
+        SectionTitle("اتصال")
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
                 SettingSwitchRow(
                     "اتصال مجدد خودکار",
-                    "نگهبان اتصال: اگر تونل بیفته یا شبکه عوض بشه، خودکار دوباره وصل می‌شه",
+                    "اگه تونل بیفته یا شبکه عوض بشه، خودش دوباره وصل می‌شه",
                     settings.autoReconnect
                 ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
-                SettingSwitchRow("بازخورد لمسی", "لرزش هنگام اتصال و قطع", settings.haptics) { v ->
-                    vm.settingsRepo.update { it.copy(haptics = v) }
-                }
-                SettingSwitchRow("انیمیشن تمساح سه‌بعدی", "حرکت و جلوه‌های تمساح", settings.animations) { v ->
-                    vm.settingsRepo.update { it.copy(animations = v) }
-                }
+                SettingSwitchRow(
+                    "لرزش (هپتیک)",
+                    "لرزش کوتاه هنگام زدن دکمه‌ها",
+                    settings.haptics
+                ) { v -> vm.settingsRepo.update { it.copy(haptics = v) } }
+                SettingSwitchRow(
+                    "انیمیشن‌ها",
+                    "تمساح سه‌بعدی و حرکت همستر دکمه اتصال",
+                    settings.animations
+                ) { v -> vm.settingsRepo.update { it.copy(animations = v) } }
             }
         }
-        Spacer(Modifier.height(16.dp))
 
-        NavCard(Icons.Filled.Dns, "مدیریت DNS", "DNS داخل تونل، DoH و DoT") { onOpenDns() }
-        Spacer(Modifier.height(12.dp))
-        NavCard(Icons.Filled.Tune, "تنظیمات پیشرفته شبکه", "MTU، تقسیم ترافیک، عیب‌یابی، گزارش‌ها") { onOpenAdvanced() }
-        Spacer(Modifier.height(12.dp))
+        SectionTitle("بیشتر")
+        NavCard(Icons.Filled.Dns, "مدیریت DNS", settings.dnsSummary(), onOpenDns)
         NavCard(
-            Icons.Filled.Lock,
-            "Kill Switch (همیشه روشن)",
-            "در تنظیمات اندروید «VPN همیشه روشن» و «مسدودکردن بدون VPN» رو برای ALKANG فعال کن تا هیچ ترافیکی بیرون تونل نره"
+            Icons.Filled.Settings, "تنظیمات پیشرفته",
+            "MTU، تقسیم ترافیک، عیب‌یابی و گزارش‌ها", onOpenAdvanced
+        )
+        NavCard(
+            Icons.Filled.Lock, "Kill Switch اندروید",
+            "«Always-on VPN» و «Block connections without VPN» رو برای ALKANG فعال کن"
         ) {
             runCatching {
-                context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه ۲.۰، موتورها و مجوزها") { onOpenAbout() }
-    }
-}
-
-@Composable
-private fun NavCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth().clickable { onClick() }) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(icon, null, tint = AlkaColors.Primary)
-                Spacer(Modifier.size(12.dp))
-                Column {
-                    Text(title, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-                    Text(subtitle, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                context.startActivity(
+                    Intent(Settings.ACTION_VPN_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure {
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
                 }
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = AlkaColors.Muted)
+        }
+        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.0 · موتورها و مجوزها", onOpenAbout)
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun NavCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    GlassCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clickable { onClick() }
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
-private fun EngineOptionRow(title: String, subtitle: String, selected: Boolean, onSelect: () -> Unit) {
+private fun EngineOptionRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
     Row(
-        Modifier.fillMaxWidth().clickable { onSelect() }.padding(vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onSelect() }
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
             selected = selected, onClick = onSelect,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = AlkaColors.Primary, unselectedColor = AlkaColors.Muted
-            )
+            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
         )
-        Spacer(Modifier.size(8.dp))
-        Column {
-            Text(title, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-            Text(subtitle, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -155,53 +248,46 @@ private fun EngineOptionRow(title: String, subtitle: String, selected: Boolean, 
 @Composable
 fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth()) { ScreenHeader("درباره", onBack) }
         Spacer(Modifier.height(16.dp))
         Image(
             painter = painterResource(R.drawable.alkang_logo),
-            contentDescription = "ALKANG",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(170.dp).clip(CircleShape)
+            contentDescription = "لوگوی ALKANG",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(150.dp)
         )
-        Spacer(Modifier.height(14.dp))
-        Text("ALKANG", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary, fontWeight = FontWeight.Black)
-        Text("نسخه ۲.۰ — سبک، قوی، بدون قطعی 🐊", color = AlkaColors.Muted)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "ALKANG",
+            style = MaterialTheme.typography.displayMedium,
+            fontWeight = FontWeight.Black,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            "نسخه 3.0",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(16.dp))
         GlassCard(Modifier.fillMaxWidth()) {
-            Column {
-                Text(
-                    "موتورها",
-                    color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "• V2Ray/Xray: هسته واقعی Xray با کانفیگ شخصی (vless/vmess/trojan/ss + اشتراک)، " +
-                        "تست پینگ و سرعت واقعی، نگهبان اتصال مجدد خودکار.\n" +
-                        "• Tor رایگان: Arti + tun2socks، بدون حساب کاربری.\n" +
-                        "• Psiphon: در انتظار کانفیگ رسمی Psiphon Inc.\n" +
-                        "ALKANG هیچ‌وقت بدون تونل واقعی «متصل» نشون نمی‌ده و سرور ساختگی نداره.",
-                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(12.dp))
-                Text("حریم خصوصی و امنیت", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "کانفیگ‌ها و تنظیمات فقط روی گوشی خودت ذخیره می‌شن. DNS از داخل تونل رد می‌شه. " +
-                        "برای Kill Switch کامل، در تنظیمات اندروید VPN همیشه روشن رو فعال کن.",
-                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(12.dp))
-                Text("مجوزها", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Three.js: MIT · Xray-core: MPL 2.0 · Arti (Tor): MIT/Apache 2.0 · " +
-                        "hev-socks5-tunnel: MIT · Jetpack Compose: Apache 2.0 · Vazirmatn: OFL",
-                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            Text(
+                "موتورها (همه واقعی؛ «متصل» فقط بعد از تأیید تونل):\n" +
+                    "• V2Ray / Xray: کانفیگ‌های شخصی vless/vmess/trojan/ss و اشتراک، " +
+                    "با پینگ واقعی و TUN مستقیم مثل v2rayNG.\n" +
+                    "• Tor: رایگان و بدون حساب؛ وقتی کانفیگ V2Ray نیست، خودکار انتخاب می‌شه.\n\n" +
+                    "هسته Xray: ${vm.xrayCoreVersion().ifBlank { "—" }}\n\n" +
+                    "مجوزها: Three.js (MIT) · Xray-core (MPL 2.0) · Arti (MIT/Apache) · " +
+                    "hev-socks5-tunnel (MIT) · Vazirmatn (OFL) · Jetpack Compose (Apache 2.0)",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
+        Spacer(Modifier.height(24.dp))
     }
 }

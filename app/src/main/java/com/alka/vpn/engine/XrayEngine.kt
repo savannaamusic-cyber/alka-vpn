@@ -25,15 +25,19 @@ import java.net.Socket
 /**
  * Real Xray-core engine (v2rayNG-style) via AndroidLibXrayLite (libv2ray.aar).
  *
- * Verified API (v26.12.31 sources): Libv2ray.initCoreEnv(path, key),
+ * Verified API (v26.12.31 sources jar): Libv2ray.initCoreEnv(path, key),
  * Libv2ray.newCoreController(handler), controller.startLoop(config, tunFd),
- * stopLoop(), getIsRunning(), measureDelay(url, timeoutSec),
- * Libv2ray.measureOutboundDelay(config, url, timeoutSec), checkVersionX().
+ * stopLoop(), getIsRunning(), measureDelay(url, timeoutSec) (throws on
+ * failure), Libv2ray.measureOutboundDelay(config, url, timeoutSec),
+ * checkVersionX(). CoreCallbackHandler has only onEmitStatus/startup/shutdown
+ * — there is no socket-protect callback, so our own app is excluded from the
+ * TUN and the core's sockets reach the server directly (no loop).
  *
- * Stack: Xray exposes local SOCKS5 (127.0.0.1:10808); hev tun2socks forwards
- * the TUN into it (same as Tor engine). Our own app is excluded from the TUN
- * so core sockets never loop. Connected only after core running + real delay
- * measurement through the tunnel succeeds.
+ * Stack (same as v2rayNG): the TUN fd is handed straight to the core, whose
+ * "tun" inbound terminates it; a local SOCKS inbound (127.0.0.1:10808) stays
+ * up for exit-location / speed-test / health checks. Connected is emitted
+ * ONLY after the core is running AND a real request through the tunnel
+ * (measureDelay) succeeds.
  */
 class XrayEngine(context: Context, private val profileStore: ProfileStore) : VpnEngine {
 
@@ -43,8 +47,8 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     override val state: StateFlow<EngineState> = _state.asStateFlow()
 
     @Volatile private var controller: CoreController? = null
-    @Volatile private var tunRunning = false
     @Volatile private var envInitialized = false
+    @Volatile private var tunFd: Int = -1
 
     override fun isConfigured(): Boolean = profileStore.selected() != null
 
@@ -52,23 +56,20 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         val profile = profileStore.selected()
         if (profile == null) {
-            _state.value = EngineState.Error(
-                "هنوز کانفیگی اضافه نکردی. از بخش «کانفیگ‌ها» یک لینک vless/vmess/trojan/ss " +
-                    "یا لینک اشتراک (Subscription) اضافه کن و یک سرور رو انتخاب کن."
-            )
-            scope.launch {
-                delay(400)
-                if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
-            }
+            // The ViewModel normally auto-switches to Tor in this case; this
+            // is only a safety net and never fakes a connection.
+            fail("کانفیگ V2Ray انتخاب نشده است.")
             return
         }
         _state.value = EngineState.Connecting
         LogStore.log("xray", "Connect requested: ${profile.name} (${profile.summary()})")
+        AlkaVpnService.updateNotification(
+            appContext, "ALKANG — در حال اتصال",
+            "V2Ray · ${profile.name}", connected = false
+        )
         try {
             withContext(Dispatchers.IO) {
-                val delayMs = startCore(profile, settings)
-                SocksTun.start(appContext, settings, XrayConfig.SOCKS_PORT)
-                tunRunning = true
+                val delayMs = startCoreWithTun(profile, settings)
                 val since = System.currentTimeMillis()
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
@@ -79,19 +80,18 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                     sinceEpochMs = since
                 )
                 LogStore.log("xray", "Connected via ${profile.name}, delay ${delayMs}ms")
+                notifyConnected(profile.name, null, null)
                 enrichExitLocation(profile.name, delayMs, since)
             }
         } catch (e: Exception) {
             LogStore.log("xray", "Connect failed: ${e.message}")
-            teardown()
-            _state.value = EngineState.Error(
+            withContext(Dispatchers.IO) { teardown() }
+            AlkaVpnService.stop(appContext)
+            fail(
                 "اتصال V2Ray ناموفق بود: ${e.message ?: "خطای نامشخص"}. " +
-                    "کانفیگ سرور و اینترنتت رو چک کن؛ ممکنه سرور خاموش یا فیلتر شده باشه."
+                    "کانفیگ سرور و اینترنتت رو چک کن؛ ممکنه سرور خاموش یا فیلتر شده باشه، " +
+                    "یا پینگش رو از بخش «کانفیگ‌ها» بگیر."
             )
-            scope.launch {
-                delay(400)
-                if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
-            }
         }
     }
 
@@ -100,30 +100,44 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         _state.value = EngineState.Disconnecting
         LogStore.log("xray", "Disconnect requested")
         withContext(Dispatchers.IO) { teardown() }
+        AlkaVpnService.stop(appContext)
         _state.value = EngineState.Disconnected
         LogStore.log("xray", "Disconnected")
     }
 
-    /** Real per-server ping: measures outbound delay with a throwaway core config. */
-    suspend fun measureProfileDelay(profile: Profile, settings: AppSettings): Long =
-        withContext(Dispatchers.IO) {
-            ensureEnv()
-            val config = XrayConfig.build(profile, settings.tunnelDnsServers())
-            Libv2ray.measureOutboundDelay(config, DELAY_TEST_URL, 10)
+    /** Real per-server ping with a stripped config (v2rayNG speedtest style). */
+    suspend fun measureProfileDelay(profile: Profile): Long = withContext(Dispatchers.IO) {
+        ensureEnv()
+        val config = XrayConfig.buildForPing(profile)
+        var lastError: Exception? = null
+        for (url in DELAY_TEST_URLS) {
+            try {
+                val ms = Libv2ray.measureOutboundDelay(config, url, PING_TIMEOUT_SEC)
+                if (ms >= 0) return@withContext ms
+            } catch (e: Exception) {
+                lastError = e
+            }
         }
+        LogStore.log("xray", "Ping ${profile.name} failed: ${lastError?.message ?: "no response"}")
+        -1L
+    }
 
     fun coreVersion(): String = runCatching { Libv2ray.checkVersionX() }.getOrDefault("")
 
-    /** Local SOCKS port of the running core (for ExitLocation/SpeedTest). */
     val socksPort: Int get() = XrayConfig.SOCKS_PORT
 
     fun isCoreRunning(): Boolean = runCatching { controller?.isRunning == true }.getOrDefault(false)
 
-    /** Real health check: core running + a quick request through the tunnel. */
+    /** Real health check: core running + SOCKS accepting + delay probe. */
     suspend fun healthCheck(): Boolean {
         if (!isCoreRunning()) return false
         return withContext(Dispatchers.IO) {
-            runCatching { controller?.measureDelay(DELAY_TEST_URL, 5) ?: -1L }
+            val socksOk = runCatching {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", XrayConfig.SOCKS_PORT), 2_000) }
+                true
+            }.getOrDefault(false)
+            if (!socksOk) return@withContext false
+            runCatching { controller?.measureDelay(DELAY_TEST_URLS[0], 6) ?: -1L }
                 .getOrDefault(-1L) >= 0
         }
     }
@@ -136,12 +150,33 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         LogStore.log("xray", "Core env ready, ${coreVersion()}")
     }
 
-    private suspend fun startCore(profile: Profile, settings: AppSettings): Long {
+    /**
+     * Establish TUN, hand its fd to the core (tun inbound), then verify with
+     * a real request through the tunnel. Returns the measured delay.
+     */
+    private suspend fun startCoreWithTun(profile: Profile, settings: AppSettings): Long {
         ensureEnv()
         stopCore()
+
+        // 1) VPN service + TUN interface.
+        AlkaVpnService.start(appContext)
+        var service = AlkaVpnService.instance
+        val svcDeadline = System.currentTimeMillis() + 10_000
+        while (service == null && System.currentTimeMillis() < svcDeadline) {
+            delay(200)
+            service = AlkaVpnService.instance
+        }
+        val svc = service ?: throw IllegalStateException("سرویس VPN شروع نشد")
+        val pfd = svc.establishInterface(settings)
+            ?: throw IllegalStateException("ساخت رابط TUN ناموفق بود (مجوز VPN داده نشده؟)")
+        val fd = pfd.detachFd()
+        svc.markTunDetached()
+        tunFd = fd
+
+        // 2) Core with tun inbound, exactly like v2rayNG startLoop(config, fd).
         val handler = object : CoreCallbackHandler {
             override fun onEmitStatus(code: Long, message: String?): Long {
-                if (!message.isNullOrBlank()) LogStore.log("xray", message.take(160))
+                if (!message.isNullOrBlank()) LogStore.log("xray", message.take(200))
                 return 0
             }
             override fun shutdown(): Long = 0
@@ -149,18 +184,36 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         }
         val core = Libv2ray.newCoreController(handler)
         controller = core
-        val config = XrayConfig.build(profile, settings.tunnelDnsServers())
-        // tunFd = 0: core runs in proxy mode; TUN is handled by hev tun2socks.
-        core.startLoop(config, 0)
+        val config = XrayConfig.build(
+            profile, settings.tunnelDnsServers(), mtu = settings.mtu, withTun = true
+        )
+        try {
+            core.startLoop(config, fd)
+        } catch (e: Exception) {
+            throw IllegalStateException("هسته Xray شروع نشد: ${e.message ?: e.javaClass.simpleName}")
+        }
         val deadline = System.currentTimeMillis() + 10_000
         while (!core.isRunning && System.currentTimeMillis() < deadline) delay(200)
         if (!core.isRunning) throw IllegalStateException("هسته Xray شروع نشد")
         waitForSocksPort()
-        // Real verification: request through the tunnel must succeed.
-        val timeoutSec = settings.connectTimeoutSec.coerceIn(10, 60).toLong()
-        val delayMs = core.measureDelay(DELAY_TEST_URL, timeoutSec)
-        if (delayMs < 0) throw IllegalStateException("سرور پاسخ نداد (تست اتصال ناموفق)")
-        return delayMs
+
+        // 3) Real verification through the tunnel (measureDelay throws on
+        // failure in this libv2ray version — it does not return -1).
+        val timeoutSec = settings.connectTimeoutSec.coerceIn(8, 30).toLong()
+        var lastError: Exception? = null
+        for (url in DELAY_TEST_URLS) {
+            try {
+                val ms = core.measureDelay(url, timeoutSec)
+                if (ms >= 0) return ms
+            } catch (e: Exception) {
+                lastError = e
+                LogStore.log("xray", "Delay test via $url failed: ${e.message}")
+            }
+        }
+        throw IllegalStateException(
+            "سرور پاسخ نداد (تست اتصال ناموفق" +
+                (lastError?.message?.let { ": ${it.take(120)}" } ?: "") + ")"
+        )
     }
 
     private suspend fun waitForSocksPort() {
@@ -178,11 +231,21 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         throw IllegalStateException("پورت SOCKS هسته Xray باز نشد")
     }
 
-    /**
-     * Best-effort exit location through the tunnel; updates the Connected
-     * state in place (only if this same connection is still up) so a slow
-     * lookup never delays or breaks an already-verified connection.
-     */
+    private fun notifyConnected(serverName: String, exit: ExitLocation?, delayMs: Long?) {
+        val parts = mutableListOf("V2Ray · $serverName")
+        if (exit != null) {
+            val place = listOfNotNull(exit.country, exit.city).joinToString("، ")
+            if (place.isNotBlank()) parts += "${exit.flagEmoji} $place".trim()
+            parts += "IP خروجی: ${exit.ip}"
+        }
+        if (delayMs != null) parts += "پینگ: ${delayMs}ms"
+        AlkaVpnService.updateNotification(
+            appContext, "ALKANG — متصل شد ✅",
+            parts.joinToString("\n"), connected = true
+        )
+    }
+
+    /** Best-effort exit location through the tunnel; updates state + notification. */
     private fun enrichExitLocation(profileName: String, delayMs: Long, since: Long) {
         scope.launch {
             val loc = ExitLocation.fetch(XrayConfig.SOCKS_PORT) ?: return@launch
@@ -200,23 +263,36 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 )
             )
             LogStore.log("xray", "Exit ${loc.ip} ${loc.country ?: ""} ${loc.city ?: ""}".trim())
+            notifyConnected(profileName, loc, delayMs)
+        }
+    }
+
+    private fun fail(reason: String) {
+        _state.value = EngineState.Error(reason)
+        // Keep the error visible long enough for the red failure animation,
+        // then return to Disconnected on its own.
+        scope.launch {
+            delay(2_600)
+            if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
         }
     }
 
     private fun stopCore() {
         runCatching { controller?.stopLoop() }
         controller = null
+        // The detached TUN fd is owned by the core; stopLoop releases it.
+        tunFd = -1
     }
 
     private fun teardown() {
-        if (tunRunning) {
-            SocksTun.stop(appContext)
-            tunRunning = false
-        }
         stopCore()
     }
 
     companion object {
-        const val DELAY_TEST_URL = "https://www.gstatic.com/generate_204"
+        val DELAY_TEST_URLS = listOf(
+            "https://www.gstatic.com/generate_204",
+            "https://www.google.com/generate_204"
+        )
+        const val PING_TIMEOUT_SEC = 8L
     }
 }

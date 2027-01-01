@@ -49,6 +49,10 @@ class TorEngine(context: Context) : VpnEngine {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         _state.value = EngineState.Connecting
         LogStore.log("tor", "Connect requested (Tor engine)")
+        AlkaVpnService.updateNotification(
+            appContext, "ALKANG — در حال اتصال",
+            "Tor (رایگان) — اتصال اول ممکنه یک دقیقه طول بکشه", connected = false
+        )
         val timeoutSec = maxOf(settings.connectTimeoutSec, 90)
         try {
             withContext(Dispatchers.IO) {
@@ -67,17 +71,19 @@ class TorEngine(context: Context) : VpnEngine {
                     sinceEpochMs = since
                 )
                 LogStore.log("tor", "Connected via Tor, exit ${exit.ip}")
+                notifyConnected(null, exit.ip)
                 enrichExitLocation(exit, since)
             }
         } catch (e: Exception) {
             LogStore.log("tor", "Connect failed: ${e.message}")
             teardown()
+            AlkaVpnService.stop(appContext)
             _state.value = EngineState.Error(
                 "اتصال Tor ناموفق بود: ${e.message ?: "خطای نامشخص"}. " +
                     "اینترنتت رو چک کن و دوباره تلاش کن؛ اتصال اول ممکنه یک دقیقه طول بکشه."
             )
             scope.launch {
-                delay(400)
+                delay(2_600)
                 if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
             }
         }
@@ -88,6 +94,7 @@ class TorEngine(context: Context) : VpnEngine {
         _state.value = EngineState.Disconnecting
         LogStore.log("tor", "Disconnect requested")
         withContext(Dispatchers.IO) { teardown() }
+        AlkaVpnService.stop(appContext)
         _state.value = EngineState.Disconnected
         LogStore.log("tor", "Disconnected")
     }
@@ -129,7 +136,21 @@ class TorEngine(context: Context) : VpnEngine {
                 )
             )
             LogStore.log("tor", "Exit ${loc.ip} ${loc.country ?: ""} ${loc.city ?: ""}".trim())
+            notifyConnected(loc, loc.ip)
         }
+    }
+
+    private fun notifyConnected(exit: ExitLocation?, ip: String) {
+        val parts = mutableListOf("Tor (رایگان)")
+        if (exit != null) {
+            val place = listOfNotNull(exit.country, exit.city).joinToString("، ")
+            if (place.isNotBlank()) parts += "${exit.flagEmoji} $place".trim()
+        }
+        parts += "IP خروجی: $ip"
+        AlkaVpnService.updateNotification(
+            appContext, "ALKANG — متصل شد ✅",
+            parts.joinToString("\n"), connected = true
+        )
     }
 
     // --- Arti ---------------------------------------------------------------

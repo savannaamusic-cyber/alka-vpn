@@ -59,9 +59,9 @@ import kotlinx.coroutines.withContext
 fun ScreenHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = AlkaColors.TextPrimary)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = MaterialTheme.colorScheme.onSurface)
         }
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
+        Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -72,15 +72,15 @@ fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange
         Arrangement.SpaceBetween, Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-            Text(subtitle, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+            Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         Switch(
             checked = checked, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF04240F),
-                checkedTrackColor = AlkaColors.Primary,
-                uncheckedTrackColor = AlkaColors.SurfaceElevated
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
             )
         )
     }
@@ -91,10 +91,10 @@ private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable { onClick() }) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-                Text(subtitle, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = AlkaColors.Muted)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -127,12 +127,12 @@ fun AdvancedScreen(
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("شبکه", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("شبکه", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
-                Text("نوع اتصال: ${NetworkMonitor.transportName(context)}", color = AlkaColors.TextPrimary)
-                Text("IPv4: ${ip.ipv4 ?: "تخصیص نیافته"}", color = AlkaColors.TextPrimary)
-                Text("IPv6: ${ip.ipv6 ?: "تخصیص نیافته"}", color = AlkaColors.TextPrimary)
-                Text("رابط شبکه: ${ip.interfaceName ?: "—"}", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                Text("نوع اتصال: ${NetworkMonitor.transportName(context)}", color = MaterialTheme.colorScheme.onSurface)
+                Text("IPv4: ${ip.ipv4 ?: "تخصیص نیافته"}", color = MaterialTheme.colorScheme.onSurface)
+                Text("IPv6: ${ip.ipv6 ?: "تخصیص نیافته"}", color = MaterialTheme.colorScheme.onSurface)
+                Text("رابط شبکه: ${ip.interfaceName ?: "—"}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -171,20 +171,6 @@ fun AdvancedScreen(
             settings.autoReconnect
         ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
 
-        SectionTitle("پروکسی (وابسته به موتور)")
-        AlkaTextField(
-            value = settings.proxyHost,
-            onValueChange = { v -> vm.settingsRepo.update { it.copy(proxyHost = v.trim()) } },
-            label = "میزبان پروکسی",
-            supportingText = "فقط ذخیره می‌شود و تنها در صورت پشتیبانی موتور تونل اعمال خواهد شد"
-        )
-        Spacer(Modifier.height(10.dp))
-        AlkaTextField(
-            value = settings.proxyPort,
-            onValueChange = { v -> vm.settingsRepo.update { it.copy(proxyPort = v.filter { it.isDigit() }.take(5)) } },
-            label = "پورت پروکسی"
-        )
-
         SectionTitle("ابزارها")
         NavRow("تقسیم ترافیک", "انتخاب برنامه‌هایی که از تونل استفاده می‌کنند", onOpenSplit)
         NavRow("عیب‌یابی شبکه", "اتصال، IP عمومی و زمان پاسخ DNS", onOpenDiagnostics)
@@ -195,17 +181,17 @@ fun AdvancedScreen(
             Column {
                 Text(
                     if (vpnPermissionGranted) "مجوز VPN داده شده است" else "مجوز VPN هنوز داده نشده است",
-                    fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "اندروید پیش از ساخت رابط VPN توسط هر برنامه، یک‌بار از شما اجازه می‌گیرد.",
-                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
                 )
                 if (!vpnPermissionGranted) {
                     Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = onRequestVpnPermission,
-                        colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                         shape = RoundedCornerShape(50)
                     ) { Text("دادن مجوز VPN", fontWeight = FontWeight.Bold) }
                 }
@@ -216,7 +202,7 @@ fun AdvancedScreen(
         Text(
             "یک دست‌دهی واقعی TLS با اعتبارسنجی کامل گواهی انجام می‌دهد. " +
                 "آلکا هرگز اعتبارسنجی را دور نمی‌زند و خود را جای دامنه‌ای جا نمی‌زند.",
-            color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
         AlkaTextField(
@@ -237,7 +223,7 @@ fun AdvancedScreen(
                     tlsRunning = false
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
@@ -249,7 +235,7 @@ fun AdvancedScreen(
         tlsResult?.let {
             Spacer(Modifier.height(12.dp))
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(it, color = AlkaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                Text(it, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -296,7 +282,7 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             "هنگام برقراری تونل، روی رابط TUN اعمال می‌شود.",
-            color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,7 +301,7 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         if (loading) {
             Row(Modifier.fillMaxWidth(), Arrangement.Center) {
-                CircularProgressIndicator(color = AlkaColors.Primary)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         } else {
             val filtered = apps.filter {
@@ -323,7 +309,7 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             Text(
                 "${settings.splitPackages.size} برنامه انتخاب شده · ${filtered.size} برنامه",
-                color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -337,8 +323,8 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     Spacer(Modifier.size(12.dp))
                                 }
                                 Column {
-                                    Text(app.label, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-                                    Text(app.packageName, color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                                    Text(app.label, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(app.packageName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                             Switch(
@@ -352,9 +338,9 @@ fun SplitTunnelingScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color(0xFF04240F),
-                                    checkedTrackColor = AlkaColors.Primary,
-                                    uncheckedTrackColor = AlkaColors.SurfaceElevated
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
                                 )
                             )
                         }
@@ -399,7 +385,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     running = false
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
@@ -408,14 +394,14 @@ fun DiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         if (results.isEmpty() && !running) {
-            Text("هنوز نتیجه‌ای نیست. بررسی‌ها را اجرا کنید تا دادهٔ واقعی شبکه را ببینید.", color = AlkaColors.Muted)
+            Text("هنوز نتیجه‌ای نیست. بررسی‌ها را اجرا کنید تا دادهٔ واقعی شبکه را ببینید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         results.forEach { (name, value) ->
             GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
                 Column {
-                    Text(name, color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium) // no uppercase: Persian
+                    Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium) // no uppercase: Persian
                     Spacer(Modifier.height(4.dp))
-                    Text(value, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
+                    Text(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -438,7 +424,7 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                     context.startActivity(Intent.createChooser(send, "اشتراک‌گذاری گزارش‌ها"))
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 shape = RoundedCornerShape(50)
             ) {
                 Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.padding(end = 6.dp))
@@ -447,16 +433,16 @@ fun LogsScreen(vm: MainViewModel, onBack: () -> Unit) {
             androidx.compose.material3.OutlinedButton(
                 onClick = { LogStore.clear() },
                 shape = RoundedCornerShape(50)
-            ) { Text("پاک‌کردن", color = AlkaColors.Primary) }
+            ) { Text("پاک‌کردن", color = MaterialTheme.colorScheme.primary) }
         }
         Spacer(Modifier.height(12.dp))
         if (logs.isEmpty()) {
-            Text("هنوز گزارشی ثبت نشده است.", color = AlkaColors.Muted)
+            Text("هنوز گزارشی ثبت نشده است.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(logs.reversed()) { line ->
                     GlassCard(Modifier.fillMaxWidth().animateItem()) {
-                        Text(line, color = AlkaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Text(line, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

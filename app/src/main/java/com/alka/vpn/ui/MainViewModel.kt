@@ -1,40 +1,50 @@
 package com.alka.vpn.ui
 
 import android.app.Application
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.alka.vpn.data.LogStore
-import com.alka.vpn.engine.EngineState
-import com.alka.vpn.engine.PsiphonEngine
-import com.alka.vpn.engine.TorEngine
-import com.alka.vpn.engine.VpnEngine
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.alka.vpn.data.LogStore
+import com.alka.vpn.engine.AlkaVpnService
+import com.alka.vpn.engine.EngineState
 import com.alka.vpn.engine.SpeedTest
+import com.alka.vpn.engine.TorEngine
+import com.alka.vpn.engine.VpnEngine
 import com.alka.vpn.engine.XrayEngine
-import com.alka.vpn.xray.XrayConfig
-import java.net.InetSocketAddress
-import java.net.Socket
 import com.alka.vpn.monitor.NetworkMonitor
 import com.alka.vpn.settings.AppSettings
-import com.alka.vpn.settings.EngineType
+import com.alka.vpn.settings.EffectiveEngine
+import com.alka.vpn.settings.EngineMode
+import com.alka.vpn.settings.EngineResolver
 import com.alka.vpn.settings.SettingsRepository
 import com.alka.vpn.xray.LinkParser
 import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileStore
 import com.alka.vpn.xray.Subscription
+import com.alka.vpn.xray.XrayConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
+/**
+ * ALKANG 3.0 view model.
+ *
+ * Engine logic: V2Ray when a config is selected; when there is no V2Ray
+ * config (none imported or none selected) it auto-switches to Tor (free).
+ * Manual Tor / V2Ray choice lives in Settings (EngineMode).
+ */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settingsRepo = SettingsRepository(app)
     val settings: StateFlow<AppSettings> = settingsRepo.settings
@@ -44,16 +54,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val subscriptions: StateFlow<List<Subscription>> = profileStore.subscriptions
     val selectedProfileId: StateFlow<String?> = profileStore.selectedId
 
-    private val torEngine: VpnEngine = TorEngine(app)
+    private val torEngine = TorEngine(app)
     private val xrayEngine = XrayEngine(app, profileStore)
-    private val psiphonEngine: VpnEngine = PsiphonEngine(app)
+
+    /** Engine that will actually run right now (auto-Tor aware). */
+    private val _effectiveEngine = MutableStateFlow(EffectiveEngine.TOR)
+    val effectiveEngine: StateFlow<EffectiveEngine> = _effectiveEngine.asStateFlow()
+
+    /** True when Tor is chosen automatically because no config exists. */
+    private val _autoTor = MutableStateFlow(true)
+    val autoTor: StateFlow<Boolean> = _autoTor.asStateFlow()
 
     val engine: VpnEngine
-        get() = when (settings.value.engine) {
-            EngineType.TOR -> torEngine
-            EngineType.XRAY -> xrayEngine
-            EngineType.PSIPHON -> psiphonEngine
-        }
+        get() = if (_effectiveEngine.value == EffectiveEngine.XRAY) xrayEngine else torEngine
 
     private val _engineState = MutableStateFlow<EngineState>(EngineState.Disconnected)
     val engineState: StateFlow<EngineState> = _engineState.asStateFlow()
@@ -78,6 +91,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val pingResults: StateFlow<Map<String, Long>> = _pingResults.asStateFlow()
     private val _pinging = MutableStateFlow<Set<String>>(emptySet())
     val pinging: StateFlow<Set<String>> = _pinging.asStateFlow()
+    private val pingSemaphore = Semaphore(4)
 
     private var statsJob: Job? = null
 
@@ -92,30 +106,77 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG started")
+        LogStore.log("app", "ALKANG 3.0 started")
+        // Notification «قطع اتصال» action + system revoke land here.
+        AlkaVpnService.onDisconnectRequest = {
+            if (wantConnected || _engineState.value is EngineState.Connected) {
+                wantConnected = false
+                reconnectJob?.cancel()
+                viewModelScope.launch { engine.disconnect() }
+            }
+        }
+        // Effective engine follows settings + selected profile.
         viewModelScope.launch {
-            torEngine.state.collect { if (settings.value.engine == EngineType.TOR) _engineState.value = it }
+            combine(settings, selectedProfileId, profiles) { s, _, _ -> s }
+                .collect { refreshEffectiveEngine() }
         }
         viewModelScope.launch {
-            xrayEngine.state.collect { if (settings.value.engine == EngineType.XRAY) _engineState.value = it }
+            torEngine.state.collect {
+                if (_effectiveEngine.value == EffectiveEngine.TOR) _engineState.value = it
+            }
         }
         viewModelScope.launch {
-            psiphonEngine.state.collect { if (settings.value.engine == EngineType.PSIPHON) _engineState.value = it }
-        }
-        viewModelScope.launch {
-            settings.collect { _engineState.value = engine.state.value }
+            xrayEngine.state.collect {
+                if (_effectiveEngine.value == EffectiveEngine.XRAY) _engineState.value = it
+            }
         }
         viewModelScope.launch {
             engineState.collect { state ->
                 when (state) {
-                    is EngineState.Error -> _errorMessage.value = state.reason
+                    is EngineState.Error -> {
+                        _errorMessage.value = state.reason
+                        stopStats(); stopWatchdog()
+                    }
                     is EngineState.Connected -> { startStats(state.sinceEpochMs); startWatchdog() }
                     EngineState.Disconnected -> { stopStats(); stopWatchdog() }
                     else -> Unit
                 }
             }
         }
+        refreshEffectiveEngine()
         registerNetworkCallback(app)
+    }
+
+    override fun onCleared() {
+        AlkaVpnService.onDisconnectRequest = null
+        super.onCleared()
+    }
+
+    private fun refreshEffectiveEngine() {
+        val hasProfile = profileStore.selected() != null
+        val mode = settings.value.engineMode
+        val effective = EngineResolver.resolve(mode, hasProfile)
+        val wasAutoTor = _autoTor.value
+        _autoTor.value = EngineResolver.isAutoTor(mode, hasProfile)
+        if (effective != _effectiveEngine.value) {
+            _effectiveEngine.value = effective
+            _engineState.value = engine.state.value
+            LogStore.log(
+                "app",
+                "Engine -> $effective" + if (_autoTor.value) " (auto: no V2Ray config)" else ""
+            )
+        } else if (wasAutoTor != _autoTor.value) {
+            LogStore.log("app", "Auto-Tor = ${_autoTor.value}")
+        }
+    }
+
+    fun setEngineMode(mode: EngineMode) {
+        settingsRepo.update { it.copy(engineMode = mode) }
+        refreshEffectiveEngine()
+    }
+
+    fun setDarkTheme(dark: Boolean) {
+        settingsRepo.update { it.copy(darkTheme = dark) }
     }
 
     private fun registerNetworkCallback(app: Application) {
@@ -134,7 +195,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** No-disconnect watchdog: health-check the local SOCKS port, auto-reconnect. */
+    /** No-disconnect watchdog: real engine health check, auto-reconnect. */
     private fun startWatchdog() {
         watchdogJob?.cancel()
         if (!settings.value.autoReconnect) return
@@ -143,17 +204,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 delay(25_000)
                 if (!wantConnected || engineState.value !is EngineState.Connected) break
-                val port = when (settings.value.engine) {
-                    EngineType.XRAY -> XrayConfig.SOCKS_PORT
-                    EngineType.TOR -> 9050
-                    EngineType.PSIPHON -> -1
-                }
-                if (port <= 0) break
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 3_000) }
-                        true
-                    }.getOrDefault(false)
+                val ok = when (_effectiveEngine.value) {
+                    EffectiveEngine.XRAY -> xrayEngine.healthCheck()
+                    EffectiveEngine.TOR -> torEngine.healthCheck()
                 }
                 if (ok) {
                     failures = 0
@@ -183,6 +236,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 LogStore.log("watchdog", "Reconnecting…")
                 runCatching { engine.disconnect() }
                 delay(500)
+                refreshEffectiveEngine()
                 runCatching { engine.connect(settings.value) }
                 if (engineState.value is EngineState.Connected) break
                 delay(backoff)
@@ -195,14 +249,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_speedTesting.value || engineState.value !is EngineState.Connected) return
         _speedTesting.value = true
         viewModelScope.launch {
-            val port = when (settings.value.engine) {
-                EngineType.XRAY -> XrayConfig.SOCKS_PORT
-                EngineType.TOR -> 9050
-                EngineType.PSIPHON -> -1
+            val port = when (_effectiveEngine.value) {
+                EffectiveEngine.XRAY -> XrayConfig.SOCKS_PORT
+                EffectiveEngine.TOR -> TorEngine.SOCKS_PORT
             }
-            val result = if (port > 0) {
-                runCatching { SpeedTest.downloadMbps(port) }.getOrNull()
-            } else null
+            val result = runCatching { SpeedTest.downloadMbps(port) }.getOrNull()
             _speedMbps.value = result
             _speedTesting.value = false
             LogStore.log("speed", "Speed test: ${result?.let { "%.1f Mbps".format(it) } ?: "failed"}")
@@ -221,6 +272,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else -> {
                 wantConnected = true
                 _speedMbps.value = null
+                _errorMessage.value = null
+                refreshEffectiveEngine()
                 viewModelScope.launch { engine.connect(settings.value) }
             }
         }
@@ -228,8 +281,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() { _errorMessage.value = null }
     fun dismissNotice() { _notice.value = null }
+    fun showNotice(message: String) { _notice.value = message }
 
-    // --- Xray profiles --------------------------------------------------------
+    // --- Xray profiles (v2rayNG-style) -----------------------------------------
 
     fun importLinks(text: String) {
         val parsed = LinkParser.parseMany(text)
@@ -240,27 +294,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val added = profileStore.addAll(parsed)
         LogStore.log("xray", "Imported $added profile(s)")
         _notice.value = "$added کانفیگ اضافه شد ✅"
-        if (settings.value.engine != EngineType.XRAY) {
-            settingsRepo.update { it.copy(engine = EngineType.XRAY) }
+        // Importing a config switches to V2Ray.
+        if (settings.value.engineMode == EngineMode.TOR) {
+            settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
         }
+        refreshEffectiveEngine()
     }
 
     fun selectProfile(id: String) {
         profileStore.select(id)
-        if (settings.value.engine != EngineType.XRAY) {
-            settingsRepo.update { it.copy(engine = EngineType.XRAY) }
+        if (settings.value.engineMode == EngineMode.TOR) {
+            settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
         }
+        refreshEffectiveEngine()
     }
 
-    fun deleteProfile(id: String) = profileStore.delete(id)
+    fun updateProfile(profile: Profile) {
+        profileStore.update(profile)
+        _notice.value = "کانفیگ «${profile.name}» ذخیره شد ✅"
+        refreshEffectiveEngine()
+    }
+
+    fun deleteProfile(id: String) {
+        profileStore.delete(id)
+        _pingResults.value = _pingResults.value - id
+        refreshEffectiveEngine()
+    }
+
+    fun deleteAllProfiles() {
+        profileStore.deleteAll()
+        _pingResults.value = emptyMap()
+        refreshEffectiveEngine()
+        _notice.value = "همه کانفیگ‌ها حذف شدن؛ موتور خودکار روی Tor رفت."
+    }
 
     fun pingProfile(profile: Profile) {
         if (profile.id in _pinging.value) return
         _pinging.value = _pinging.value + profile.id
         viewModelScope.launch {
-            val result = runCatching {
-                xrayEngine.measureProfileDelay(profile, settings.value)
-            }.getOrDefault(-1L)
+            val result = pingSemaphore.withPermit {
+                runCatching { xrayEngine.measureProfileDelay(profile) }.getOrDefault(-1L)
+            }
             _pingResults.value = _pingResults.value + (profile.id to result)
             _pinging.value = _pinging.value - profile.id
             LogStore.log("xray", "Ping ${profile.name}: ${if (result >= 0) "${result}ms" else "failed"}")
@@ -286,6 +360,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     profileStore.replaceSubscriptionProfiles(sub.id, parsed)
                     LogStore.log("xray", "Subscription ${sub.name}: ${parsed.size} profile(s)")
                     _notice.value = "اشتراک «${sub.name}» به‌روز شد: ${parsed.size} کانفیگ ✅"
+                    if (settings.value.engineMode == EngineMode.TOR) {
+                        settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
+                    }
+                    refreshEffectiveEngine()
                 }
             } catch (e: Exception) {
                 LogStore.log("xray", "Subscription update failed: ${e.message}")
@@ -294,13 +372,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteSubscription(id: String) = profileStore.deleteSubscription(id)
+    fun updateAllSubscriptions() = subscriptions.value.forEach { updateSubscription(it) }
+
+    fun deleteSubscription(id: String) {
+        profileStore.deleteSubscription(id)
+        refreshEffectiveEngine()
+    }
 
     private fun fetchUrl(url: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
-        conn.setRequestProperty("User-Agent", "ALKANG/2.0")
+        conn.setRequestProperty("User-Agent", "ALKANG/3.0")
         try {
             if (conn.responseCode !in 200..299) {
                 throw IllegalStateException("HTTP ${conn.responseCode}")
@@ -310,6 +393,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             conn.disconnect()
         }
     }
+
+    fun xrayCoreVersion(): String = xrayEngine.coreVersion()
 
     // --- stats ----------------------------------------------------------------
 

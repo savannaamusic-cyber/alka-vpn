@@ -1,66 +1,100 @@
-# ALKANG
+# ALKANG 3.0
 
-Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI,
-a procedural **3D crocodile (Three.js)**, big animated connect button, and
-three real engines. Built with Kotlin + Jetpack Compose (Material 3), MVVM,
-Coroutines and StateFlow. applicationId stays `com.alka.vpn`, so v2.0 installs
-as an update over ALKA VPN v1.2 (profiles/settings are kept).
+Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
+(Vazirmatn), a procedural **3D crocodile (Three.js)**, a hamster-wheel
+connect button, dark/light themes, and two real engines. Built with
+Kotlin + Jetpack Compose (Material 3), MVVM, Coroutines and StateFlow.
+applicationId stays `com.alka.vpn` (versionCode 5), so v3.0 installs as an
+update over v2.0 and keeps profiles/settings.
 
 ## Engines (all real, never fake CONNECTED)
 
 - **V2Ray / Xray** — Xray-core via AndroidLibXrayLite (`libv2ray.aar`,
-  pinned release downloaded in CI). Import `vless://`, `vmess://`,
-  `trojan://`, `ss://` links from clipboard/manual paste, or subscription
-  URLs; server list with **real ping** (`measureOutboundDelay`), tap to
-  select, long-press to delete. Connected only after core running + real
-  delay measurement through the tunnel. Routing bypasses private ranges via
-  explicit CIDRs (no geoip.dat dependency).
+  pinned release downloaded in CI). The TUN fd is handed straight to the
+  core's `tun` inbound (`startLoop(config, tunFd)`), exactly like v2rayNG;
+  a local SOCKS inbound stays up for exit-location/speed/health checks.
+  Connected only after the core is running **and** a real request through
+  the tunnel (`measureDelay`) succeeds. Routing bypasses private ranges via
+  explicit CIDRs (no geoip.dat/geosite.dat dependency), DNS (port 53) goes
+  through the proxy, and an explicit catch-all rule sends the rest to the
+  proxy. Per-server ping uses `measureOutboundDelay` with a stripped
+  speedtest-style config (no inbounds/routing/DNS), like v2rayNG.
 - **Tor (free)** — Arti (`org.torproject:arti-mobile`) + hev-socks5-tunnel.
   Connected only after `check.torproject.org` confirms `IsTor: true`.
-- **Psiphon** — honest stub: needs PropagationChannelId/SponsorId issued by
-  Psiphon Inc. (sponsor@psiphon.ca) + tunnel-core AAR; until then it reports
-  "configuration required" and never fakes a tunnel.
+
+### Auto-switch to Tor
+
+When there is **no V2Ray config** (none imported or none selected), ALKANG
+automatically switches to Tor and says so in the UI
+(«Tor (خودکار — کانفیگی نیست)»). Importing/selecting a config switches to
+V2Ray. Settings offers Auto (recommended) / V2Ray / Tor (always).
+
+## V2Ray configs section (v2rayNG-style)
+
+Separate «کانفیگ‌ها» tab: server list with flag, name, protocol/address and
+**colored real ping**, radio select, long-press/menu delete with
+confirmation, "+" menu to import from clipboard, manual paste
+(`vless://`/`vmess://`/`trojan://`/`ss://`, multi-line), or subscription
+URL (base64 or plain; add/update/delete), ping one/all (max 4 concurrent),
+search, sort by ping, view/edit config details, copy share link.
+
+## Connect button & theme
+
+- **Hamster wheel** (Uiverse "wheel-and-hamster" recreated in Compose
+  Canvas): idle slow run, speed ramps up while connecting, inside of the
+  wheel turns **green** when connected, **red** on failure and slowly fades
+  back. Persian status label + haptics.
+- **Dark/light switch** (Uiverse sun/moon switch recreated in Canvas with
+  the exact CSS colors/proportions): sky capsule + sun + clouds in light,
+  navy capsule + spotted moon + stars in dark, springy motion. The whole
+  app supports both themes; the choice is saved and the switch lives in the
+  home header and Settings.
+
+## Notification
+
+Foreground-service notification with the **real** state: connecting, then
+connected with engine/server name and exit IP/country/city when known, plus
+a «قطع اتصال» (disconnect) action. Updated on exit-location enrichment and
+removed on disconnect/error. `POST_NOTIFICATIONS` (Android 13+) is asked
+once before connecting; denial never blocks or crashes the tunnel.
 
 ## No-disconnect watchdog
 
-While connected with auto-reconnect on, ALKANG health-checks the local SOCKS
-port every 25 s and listens for network changes; on failure it reconnects
-with exponential backoff (2 s → 30 s cap) until the tunnel is back or the
-user disconnects manually. For a full kill switch, enable Android's
-"Always-on VPN" + "Block connections without VPN" for ALKANG (shortcut in
-Settings).
+While connected with auto-reconnect on, ALKANG health-checks the real
+engine (Xray core + SOCKS + delay probe; Tor SOCKS) every 25 s and listens
+for network changes; on failure it reconnects with exponential backoff
+(2 s → 30 s cap) until the tunnel is back or the user disconnects manually.
+For a full kill switch, enable Android's "Always-on VPN" + "Block
+connections without VPN" for ALKANG (shortcut in Settings).
 
 ## Accurate location & speed
 
 After connecting, exit IP / country / city / ISP are queried **through the
-tunnel** (ip-api.com, fallbacks ipapi.co / ipify) and shown with flag.
-Up/down speeds are real TrafficStats deltas; the speed-test button downloads
-through the tunnel and reports honest Mbps.
+tunnel** (ip-api.com, fallbacks ipapi.co / ipify) and shown with flag, in
+the app and in the notification. Up/down speeds are real TrafficStats
+deltas; the speed-test button downloads through the tunnel and reports
+honest Mbps.
 
 ## 3D crocodile
 
 `app/src/main/assets/croc3d/` — Three.js r160 (MIT, bundled for offline use)
-renders a procedural low-poly crocodile (body, toothed snout, tail, legs,
-eyes, spikes) in a transparent WebView. States via JS bridge
-`window.setState('idle'|'connecting'|'connected')`: idle breathing + tail
-sway + blink; connecting eyes glow + energy ring + particles; connected
-happy bounce + fast tail wag + green glow. Rendering pauses off-screen;
-mascot PNG fallback if WebView fails.
+renders a procedural low-poly crocodile in a transparent WebView, reacting
+to connection state via `window.setState(...)`. Rendering pauses
+off-screen; mascot PNG fallback if WebView fails.
 
 ## Light APK
 
-ABI splits (arm64-v8a primary, armeabi-v7a, x86_64, universal). The arm64
-APK is the one to install on modern phones and is far smaller than the old
-universal build. Release build enables minify + resource shrinking
-(debug APK remains the CI deliverable; no fake signing).
+ABI splits (arm64-v8a primary, armeabi-v7a, x86_64, universal). Release
+build enables minify + resource shrinking (debug APK remains the CI
+deliverable; no fake signing).
 
 ## Also included
 
 DNS manager (Auto/Custom/DoH/DoT, real DoH test, applied inside tunnel),
 split tunneling per app, advanced network settings, diagnostics (public IP,
 DNS timing, TLS handshake with full validation), timestamped logs with no
-sensitive data. DNS resolves through the tunnel (Xray DNS / Tor mapdns) —
-no DNS leak; the app itself is excluded from the TUN to avoid loops.
+sensitive data. DNS resolves through the tunnel — no DNS leak; the app
+itself is excluded from the TUN so core sockets never loop.
 
 ## Build
 

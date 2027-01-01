@@ -30,10 +30,83 @@ data class Profile(
     val headerType: String = "none",
     val alpn: String = "",
     val allowInsecure: Boolean = false,
+    val spiderX: String = "",
+    val xhttpMode: String = "",
+    val seed: String = "",
     val subscriptionId: String = ""
 ) {
     fun summary(): String = "${protocol.name.lowercase()} · $address:$port · $network" +
         if (security != "none") " · $security" else ""
+
+    /** Flag emoji already present in the profile name (subscriptions), else globe. */
+    val flagEmoji: String
+        get() {
+            // Regional-indicator pair = flag emoji (surrogate pairs in UTF-16).
+            var i = 0
+            while (i < name.length - 3) {
+                val cp1 = Character.codePointAt(name, i)
+                if (cp1 in 0x1F1E6..0x1F1FF) {
+                    val j = i + Character.charCount(cp1)
+                    if (j < name.length) {
+                        val cp2 = Character.codePointAt(name, j)
+                        if (cp2 in 0x1F1E6..0x1F1FF) {
+                            return String(Character.toChars(cp1)) +
+                                String(Character.toChars(cp2))
+                        }
+                    }
+                }
+                i += Character.charCount(cp1)
+            }
+            return "🌐"
+        }
+
+    /** Rebuild a share link (for copy / view-details). */
+    fun toShareLink(): String {
+        fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
+        val hostPart = if (address.contains(':')) "[$address]" else address
+        return when (protocol) {
+            Protocol.VLESS, Protocol.TROJAN -> {
+                val scheme = protocol.name.lowercase()
+                val params = mutableListOf<String>()
+                params += "type=$network"
+                params += "security=$security"
+                if (encryption.isNotBlank() && protocol == Protocol.VLESS) params += "encryption=$encryption"
+                if (sni.isNotBlank()) params += "sni=${enc(sni)}"
+                if (host.isNotBlank()) params += "host=${enc(host)}"
+                if (path.isNotBlank()) {
+                    if (network == "grpc") params += "serviceName=${enc(path)}"
+                    else params += "path=${enc(path)}"
+                }
+                if (flow.isNotBlank()) params += "flow=$flow"
+                if (fingerprint.isNotBlank()) params += "fp=$fingerprint"
+                if (publicKey.isNotBlank()) params += "pbk=$publicKey"
+                if (shortId.isNotBlank()) params += "sid=$shortId"
+                if (spiderX.isNotBlank()) params += "spx=${enc(spiderX)}"
+                if (xhttpMode.isNotBlank()) params += "mode=$xhttpMode"
+                if (seed.isNotBlank()) params += "seed=${enc(seed)}"
+                if (headerType.isNotBlank() && headerType != "none") params += "headerType=$headerType"
+                if (alpn.isNotBlank()) params += "alpn=${enc(alpn)}"
+                if (allowInsecure) params += "allowInsecure=1"
+                "$scheme://${enc(credential)}@$hostPart:$port?${params.joinToString("&")}#${enc(name)}"
+            }
+            Protocol.VMESS -> {
+                val json = JSONObject().apply {
+                    put("v", "2"); put("ps", name); put("add", address); put("port", port.toString())
+                    put("id", credential); put("aid", alterId.toString())
+                    put("scy", encryption.ifBlank { "auto" }); put("net", network)
+                    put("type", headerType); put("host", host); put("path", path)
+                    put("tls", if (security == "none") "" else security)
+                    put("sni", sni); put("alpn", alpn); put("fp", fingerprint)
+                }
+                "vmess://" + Base64.getEncoder().encodeToString(json.toString().toByteArray(Charsets.UTF_8))
+            }
+            Protocol.SHADOWSOCKS -> {
+                val userInfo = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString("${method.ifBlank { "aes-256-gcm" }}:$credential".toByteArray(Charsets.UTF_8))
+                "ss://$userInfo@$hostPart:$port#${enc(name)}"
+            }
+        }
+    }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("protocol", protocol.name)
@@ -44,7 +117,9 @@ data class Profile(
         put("shortId", shortId); put("alterId", alterId)
         put("encryption", encryption); put("method", method)
         put("headerType", headerType); put("alpn", alpn)
-        put("allowInsecure", allowInsecure); put("subscriptionId", subscriptionId)
+        put("allowInsecure", allowInsecure); put("spiderX", spiderX)
+        put("xhttpMode", xhttpMode); put("seed", seed)
+        put("subscriptionId", subscriptionId)
     }
 
     companion object {
@@ -69,6 +144,9 @@ data class Profile(
                 headerType = json.optString("headerType", "none"),
                 alpn = json.optString("alpn"),
                 allowInsecure = json.optBoolean("allowInsecure", false),
+                spiderX = json.optString("spiderX"),
+                xhttpMode = json.optString("xhttpMode"),
+                seed = json.optString("seed"),
                 subscriptionId = json.optString("subscriptionId")
             )
         }.getOrNull()
@@ -132,7 +210,7 @@ object LinkParser {
             address = address, port = port, credential = credential,
             network = network, security = security,
             sni = params["sni"] ?: params["peer"] ?: "",
-            host = params["host"] ?: "",
+            host = (params["host"] ?: params["authority"] ?: "").substringBefore(","),
             path = params["path"] ?: params["serviceName"] ?: "",
             flow = params["flow"] ?: "",
             fingerprint = params["fp"] ?: "",
@@ -141,7 +219,11 @@ object LinkParser {
             encryption = params["encryption"] ?: "none",
             headerType = params["headerType"] ?: "none",
             alpn = params["alpn"] ?: "",
-            allowInsecure = params["allowInsecure"] == "1" || params["allowInsecure"] == "true",
+            allowInsecure = params["allowInsecure"] == "1" || params["allowInsecure"] == "true" ||
+                params["insecure"] == "1" || params["insecure"] == "true",
+            spiderX = params["spx"] ?: "",
+            xhttpMode = params["mode"] ?: "",
+            seed = params["seed"] ?: "",
             subscriptionId = subId
         )
     }
@@ -149,6 +231,12 @@ object LinkParser {
     // --- vmess ----------------------------------------------------------------
 
     private fun parseVmess(link: String, subId: String): Profile? {
+        // URI style: vmess://uuid@host:port?type=ws&security=tls#name
+        if (link.substringAfter("://").contains("@")) {
+            return parseUriStyle(link, Protocol.VMESS, subId)?.copy(
+                encryption = "auto"
+            )
+        }
         val payload = link.substringAfter("://").substringBefore("#").trim()
         val jsonText = decodeBase64(payload) ?: return null
         val json = JSONObject(jsonText)

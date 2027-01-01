@@ -1,16 +1,15 @@
 package com.alka.vpn
 
 import com.alka.vpn.dns.DnsValidation
-import com.alka.vpn.engine.EngineState
 import com.alka.vpn.engine.ExitLocation
-import com.alka.vpn.engine.PsiphonEngine
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.DnsMode
-import com.alka.vpn.settings.EngineType
+import com.alka.vpn.settings.EffectiveEngine
+import com.alka.vpn.settings.EngineMode
+import com.alka.vpn.settings.EngineResolver
 import com.alka.vpn.xray.LinkParser
 import com.alka.vpn.xray.Protocol
 import com.alka.vpn.xray.XrayConfig
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,33 +53,32 @@ class AlkaUnitTest {
     }
 
     @Test
-    fun settingsDefaultEngine_isTor() {
-        // Tor is the free, open default engine; Psiphon needs credentials.
-        assertEquals(EngineType.TOR, AppSettings().engine)
+    fun settingsDefaultEngine_isAuto() {
+        assertEquals(EngineMode.AUTO, AppSettings().engineMode)
+        assertTrue(AppSettings().darkTheme)
     }
 
     @Test
-    fun engine_withoutConfig_neverReportsConnected() = runBlocking {
-        val engine = PsiphonEngine(configProvider = { null })
-        assertFalse(engine.isConfigured())
-        engine.connect(AppSettings())
-        assertTrue(engine.state.value is EngineState.Error)
+    fun engineResolver_noConfig_autoSwitchesToTor() {
+        // No V2Ray config -> Tor automatically, in AUTO and XRAY modes.
+        assertEquals(EffectiveEngine.TOR, EngineResolver.resolve(EngineMode.AUTO, false))
+        assertEquals(EffectiveEngine.TOR, EngineResolver.resolve(EngineMode.XRAY, false))
+        assertTrue(EngineResolver.isAutoTor(EngineMode.AUTO, false))
+        assertTrue(EngineResolver.isAutoTor(EngineMode.XRAY, false))
     }
 
     @Test
-    fun engine_withEmptyCredentials_isNotConfigured() {
-        val engine = PsiphonEngine(
-            configProvider = { """{"PropagationChannelId":"","SponsorId":""}""" }
-        )
-        assertFalse(engine.isConfigured())
+    fun engineResolver_withConfig_usesXray() {
+        assertEquals(EffectiveEngine.XRAY, EngineResolver.resolve(EngineMode.AUTO, true))
+        assertEquals(EffectiveEngine.XRAY, EngineResolver.resolve(EngineMode.XRAY, true))
+        assertFalse(EngineResolver.isAutoTor(EngineMode.AUTO, true))
     }
 
     @Test
-    fun engine_withCredentials_isConfigured() {
-        val engine = PsiphonEngine(
-            configProvider = { """{"PropagationChannelId":"ABC123","SponsorId":"XYZ789"}""" }
-        )
-        assertTrue(engine.isConfigured())
+    fun engineResolver_manualTor_staysTor() {
+        assertEquals(EffectiveEngine.TOR, EngineResolver.resolve(EngineMode.TOR, true))
+        assertEquals(EffectiveEngine.TOR, EngineResolver.resolve(EngineMode.TOR, false))
+        assertFalse(EngineResolver.isAutoTor(EngineMode.TOR, false))
     }
 
     @Test
@@ -180,6 +178,63 @@ class AlkaUnitTest {
         // DNS (port 53, tcp+udp via proxy) must precede the private bypass.
         assertTrue(config.indexOf("\"port\":\"53\"") in 0 until config.indexOf("192.168.0.0/16"))
         assertTrue(config.contains("tcp,udp"))
+    }
+
+    @Test
+    fun xrayConfig_hasTunInboundAndCatchAllProxy() {
+        val p = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls&sni=de.example.com#DE"
+        )!!
+        val config = XrayConfig.build(p, listOf("1.1.1.1"), mtu = 1400, withTun = true)
+        assertTrue(config.contains("\"protocol\":\"tun\""))
+        assertTrue(config.contains("\"protocol\":\"http\""))
+        assertTrue(config.contains("\"MTU\":1400"))
+        // Explicit catch-all to proxy after the private bypass.
+        assertTrue(config.lastIndexOf("\"outboundTag\":\"proxy\"") > config.indexOf("192.168.0.0/16"))
+    }
+
+    @Test
+    fun xrayConfigForPing_isStripped() {
+        // v2rayNG speedtest style: no inbounds/routing/dns, so ping never
+        // collides with the running core or depends on TUN state.
+        val p = LinkParser.parse(
+            "trojan://secret@tr.example.com:443?sni=tr.example.com#TR"
+        )!!
+        val config = XrayConfig.buildForPing(p)
+        assertFalse(config.contains("inbounds"))
+        assertFalse(config.contains("routing"))
+        assertFalse(config.contains("\"dns\""))
+        assertFalse(config.contains("geoip"))
+        assertTrue(config.contains("\"protocol\":\"trojan\""))
+    }
+
+    @Test
+    fun parser_vmessUriStyle() {
+        val p = LinkParser.parse(
+            "vmess://11111111-2222-3333-4444-555555555555@vm.example.com:443" +
+                "?type=ws&security=tls&host=cdn.example.com&path=%2Fws&sni=sni.example.com#VM%20URI"
+        )!!
+        assertEquals(Protocol.VMESS, p.protocol)
+        assertEquals("ws", p.network)
+        assertEquals("tls", p.security)
+        assertEquals("/ws", p.path)
+    }
+
+    @Test
+    fun parser_plainSubscriptionAndShareLinkRoundTrip() {
+        val body = "vless://11111111-2222-3333-4444-555555555555@a.example.com:443?security=reality&pbk=KEY&sid=ab&spx=%2Fspider&sni=www.microsoft.com&type=tcp&flow=xtls-rprx-vision#A\n" +
+            "ss://YWVzLTI1Ni1nY206bXktcGFzc3dvcmQ@ss.example.com:8388#B"
+        val list = LinkParser.parseSubscriptionBody(body, "sub9")
+        assertEquals(2, list.size)
+        assertEquals("/spider", list[0].spiderX)
+        val reparsed = LinkParser.parse(list[0].toShareLink())!!
+        assertEquals("a.example.com", reparsed.address)
+        assertEquals("reality", reparsed.security)
+        assertEquals("KEY", reparsed.publicKey)
+        assertEquals("xtls-rprx-vision", reparsed.flow)
+        val ss = LinkParser.parse(list[1].toShareLink())!!
+        assertEquals("aes-256-gcm", ss.method)
+        assertEquals("my-password", ss.credential)
     }
 
     @Test

@@ -20,14 +20,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.engine.EngineState
 
-/** ALKANG glass card: translucent dark surface, thin emerald border. */
+/** ALKANG card: theme surface, thin outline. Works in light and dark. */
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(AlkaColors.Surface.copy(alpha = 0.78f))
-            .border(1.dp, AlkaColors.Border, RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
             .padding(16.dp)
     ) { content() }
 }
@@ -37,7 +37,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = AlkaColors.Primary,
+        color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(vertical = 8.dp)
     )
 }
@@ -45,17 +45,17 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun StatusPill(state: EngineState) {
     val (label, color) = when (state) {
-        is EngineState.Connected -> "متصل" to AlkaColors.Primary
-        EngineState.Connecting -> "در حال اتصال" to Color(0xFFFFC107)
-        EngineState.Disconnecting -> "در حال قطع" to Color(0xFFFFC107)
+        is EngineState.Connected -> "متصل" to AlkaColors.Connected
+        EngineState.Connecting -> "در حال اتصال" to AlkaColors.Warning
+        EngineState.Disconnecting -> "در حال قطع" to AlkaColors.Warning
         is EngineState.Error -> "خطا" to AlkaColors.Error
-        EngineState.Disconnected -> "قطع" to AlkaColors.Muted
+        EngineState.Disconnected -> "قطع" to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(AlkaColors.Surface.copy(alpha = 0.85f))
+            .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
@@ -81,9 +81,10 @@ fun formatSpeed(bytesPerSec: Long?): String {
     }
 }
 
+@Composable
 fun pingColor(ms: Long): Color = when {
     ms < 0 -> AlkaColors.Error
-    ms < 250 -> AlkaColors.Primary
-    ms < 700 -> Color(0xFFFFC107)
+    ms < 250 -> MaterialTheme.colorScheme.primary
+    ms < 700 -> Color(0xFFF2A900)
     else -> Color(0xFFFF8A50)
 }

@@ -42,7 +42,6 @@ import com.alka.vpn.dns.DnsValidation
 import com.alka.vpn.dns.testDoh
 import com.alka.vpn.engine.EngineState
 import com.alka.vpn.settings.DnsMode
-import com.alka.vpn.settings.EngineType
 import kotlinx.coroutines.launch
 
 @Composable
@@ -63,12 +62,12 @@ fun AlkaTextField(
         supportingText = supportingText?.let { { Text(it) } },
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = AlkaColors.Primary,
-            unfocusedBorderColor = AlkaColors.Border,
-            focusedLabelColor = AlkaColors.Primary,
-            focusedTextColor = AlkaColors.TextPrimary,
-            unfocusedTextColor = AlkaColors.TextPrimary,
-            cursorColor = AlkaColors.Primary
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            cursorColor = MaterialTheme.colorScheme.primary
         ),
         modifier = modifier.fillMaxWidth()
     )
@@ -79,14 +78,14 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) AlkaColors.Primary else AlkaColors.SurfaceElevated)
-            .border(1.dp, AlkaColors.Border, RoundedCornerShape(50))
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 9.dp)
     ) {
         Text(
             label,
-            color = if (selected) Color(0xFF04240F) else AlkaColors.TextPrimary,
+            color = if (selected) Color(0xFF04240F) else MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelLarge
         )
@@ -94,7 +93,7 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun DnsScreen(vm: MainViewModel) {
+fun DnsScreen(vm: MainViewModel, onBack: () -> Unit = {}) {
     val settings by vm.settings.collectAsState()
     val scope = rememberCoroutineScope()
     var testRunning by remember { mutableStateOf(false) }
@@ -106,23 +105,23 @@ fun DnsScreen(vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
-        Text("مدیریت DNS", style = MaterialTheme.typography.headlineMedium, color = AlkaColors.TextPrimary)
+        ScreenHeader("مدیریت DNS", onBack)
         Spacer(Modifier.height(6.dp))
         Text(
             "این تنظیمات هنگام اتصال، داخل تونل VPN اعمال می‌شوند و در حالت قطع، " +
                 "DNS سراسری دستگاه شما را تغییر نمی‌دهند.",
-            color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(16.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                Text("پیکربندی فعال", color = AlkaColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Text("پیکربندی فعال", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
-                Text(settings.dnsSummary(), fontWeight = FontWeight.ExtraBold, color = AlkaColors.Primary)
+                Text(settings.dnsSummary(), fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                 Text(
                     "DNS تونل: ${settings.tunnelDnsServers().joinToString("، ")}",
-                    color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
                 )
             }
         }
@@ -156,10 +155,10 @@ fun DnsScreen(vm: MainViewModel) {
             ) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Column {
-                        Text(provider.name, fontWeight = FontWeight.Bold, color = AlkaColors.TextPrimary)
-                        Text("${provider.primary} · ${provider.secondary}", color = AlkaColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                        Text(provider.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("${provider.primary} · ${provider.secondary}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
-                    if (selected) Text("فعال", color = AlkaColors.Primary, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    if (selected) Text("فعال", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -226,7 +225,7 @@ fun DnsScreen(vm: MainViewModel) {
                     testRunning = false
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = AlkaColors.Primary, contentColor = Color(0xFF04240F)),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
@@ -240,7 +239,7 @@ fun DnsScreen(vm: MainViewModel) {
         testResult?.let {
             Spacer(Modifier.height(12.dp))
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(it, color = AlkaColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                Text(it, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -248,7 +247,7 @@ fun DnsScreen(vm: MainViewModel) {
             onClick = { vm.settingsRepo.resetDns() },
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) { Text("بازگردانی DNS پیش‌فرض", color = AlkaColors.Primary) }
+        ) { Text("بازگردانی DNS پیش‌فرض", color = MaterialTheme.colorScheme.primary) }
         Spacer(Modifier.height(24.dp))
     }
 }
