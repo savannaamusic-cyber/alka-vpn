@@ -12,8 +12,8 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "4.7.1"
+        versionCode = 38
+        versionName = "4.7.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     }

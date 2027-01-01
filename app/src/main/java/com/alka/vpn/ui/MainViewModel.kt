@@ -148,7 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 4.7.1 started")
+        LogStore.log("app", "ALKANG 4.7.2 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -1094,7 +1094,7 @@ object BackupCodec {
         return ParsedBackup(links, subscriptions, settings)
     }
 
-    private class SharedEngines(app: Application) {
+    class SharedEngines(app: Application) {
         val profileStore = ProfileStore(app)
         val torEngine = TorEngine(app)
         val xrayEngine = XrayEngine(app, profileStore)
@@ -1107,7 +1107,7 @@ object BackupCodec {
         @Volatile
         private var shared: SharedEngines? = null
 
-        private fun obtainSharedEngines(app: Application): SharedEngines =
+        fun obtainSharedEngines(app: Application): SharedEngines =
             shared ?: synchronized(this) {
                 shared ?: SharedEngines(app).also { shared = it }
             }
