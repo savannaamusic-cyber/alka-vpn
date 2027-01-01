@@ -12,8 +12,8 @@ android {
         applicationId = "com.alka.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "3.2.2"
+        versionCode = 10
+        versionName = "3.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // ABI selection lives in splits below (abiFilters conflicts with splits).
     }
@@ -70,6 +70,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // QR scan (camera) + QR decode/encode from images and share links.
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
     implementation(composeBom)

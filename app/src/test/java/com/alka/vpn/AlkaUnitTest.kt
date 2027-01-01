@@ -15,6 +15,7 @@ import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileTools
 import com.alka.vpn.xray.Protocol
 import com.alka.vpn.xray.XrayConfig
+import com.alka.vpn.xray.XrayOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -498,5 +499,366 @@ class AlkaUnitTest {
             wantConnected = true, autoReconnect = true, attempt = 3, maxAttempts = 3))
         assertFalse(ReconnectPolicy.shouldReconnect(
             wantConnected = true, autoReconnect = false, attempt = 0, maxAttempts = 3))
+    }
+
+    // --- SOCKS/HTTP profiles + XrayOptions ------------------------------------
+
+    @Test
+    fun settingsDefaults_newCoreOptions() {
+        val s = AppSettings()
+        assertFalse(s.muxEnabled)
+        assertTrue(s.sniffingEnabled)
+        assertEquals(10808, s.socksPort)
+        assertEquals(10809, s.httpPort)
+        assertTrue(s.bypassLan)
+        assertFalse(s.ipv6Enabled)
+        assertFalse(s.allowInsecureOverride)
+        assertFalse(s.autoUpdateSubs)
+        assertEquals("", s.routingDirectDomains)
+        assertEquals("", s.routingProxyDomains)
+        assertEquals("", s.routingBlockDomains)
+        // XrayOptions defaults mirror the settings defaults.
+        val o = XrayOptions()
+        assertEquals(s.muxEnabled, o.muxEnabled)
+        assertEquals(s.sniffingEnabled, o.sniffingEnabled)
+        assertEquals(s.socksPort, o.socksPort)
+        assertEquals(s.httpPort, o.httpPort)
+        assertEquals(s.bypassLan, o.bypassLan)
+        assertEquals(s.ipv6Enabled, o.ipv6Enabled)
+        assertEquals(s.allowInsecureOverride, o.allowInsecureOverride)
+        assertTrue(o.directDomains.isEmpty())
+        assertTrue(o.proxyDomains.isEmpty())
+        assertTrue(o.blockDomains.isEmpty())
+    }
+
+    @Test
+    fun parser_socksNoAuthAndUserPass() {
+        val plain = LinkParser.parse("socks://proxy.example.com:1080#My%20Socks")!!
+        assertEquals(Protocol.SOCKS, plain.protocol)
+        assertEquals("My Socks", plain.name)
+        assertEquals("proxy.example.com", plain.address)
+        assertEquals(1080, plain.port)
+        assertEquals("", plain.username)
+        assertEquals("", plain.credential)
+        assertEquals("none", plain.security)
+
+        val auth = LinkParser.parse("socks://alice:s3cret@proxy.example.com:1080#S")!!
+        assertEquals("alice", auth.username)
+        assertEquals("s3cret", auth.credential)
+
+        // Password may itself contain ':'; username-only keeps empty pass.
+        val colonPass = LinkParser.parse("socks://alice:p:a:ss@proxy.example.com:1080#S")!!
+        assertEquals("alice", colonPass.username)
+        assertEquals("p:a:ss", colonPass.credential)
+        val userOnly = LinkParser.parse("socks://alice@proxy.example.com:1080#S")!!
+        assertEquals("alice", userOnly.username)
+        assertEquals("", userOnly.credential)
+    }
+
+    @Test
+    fun parser_socksHttpBase64UserInfo() {
+        // base64("alice:s3cret"), padded and url-safe-unpadded forms.
+        val socks = LinkParser.parse("socks://YWxpY2U6czNjcmV0@proxy.example.com:1080#S")!!
+        assertEquals("alice", socks.username)
+        assertEquals("s3cret", socks.credential)
+        // base64url("bob:hunter2") without padding.
+        val http = LinkParser.parse("http://Ym9iOmh1bnRlcjI@proxy.example.com:8080#H")!!
+        assertEquals(Protocol.HTTP, http.protocol)
+        assertEquals("bob", http.username)
+        assertEquals("hunter2", http.credential)
+    }
+
+    @Test
+    fun parser_httpPlainTlsAndShareLinkRoundTrip() {
+        val plain = LinkParser.parse("http://carol:pw@proxy.example.com:8080#Web%20Proxy")!!
+        assertEquals(Protocol.HTTP, plain.protocol)
+        assertEquals("Web Proxy", plain.name)
+        assertEquals("carol", plain.username)
+        assertEquals("pw", plain.credential)
+        assertEquals(8080, plain.port)
+
+        val tls = LinkParser.parse(
+            "http://carol:pw@proxy.example.com:8443?security=tls&sni=proxy.example.com#HT"
+        )!!
+        assertEquals("tls", tls.security)
+        assertEquals("proxy.example.com", tls.sni)
+
+        for (original in listOf(plain, tls)) {
+            val reparsed = LinkParser.parse(original.toShareLink())!!
+            assertEquals(original.protocol, reparsed.protocol)
+            assertEquals(original.address, reparsed.address)
+            assertEquals(original.port, reparsed.port)
+            assertEquals(original.username, reparsed.username)
+            assertEquals(original.credential, reparsed.credential)
+            assertEquals(original.security, reparsed.security)
+            assertEquals(original.name, reparsed.name)
+        }
+        // No-auth and username-only share links round-trip too.
+        val noAuth = LinkParser.parse("socks://proxy.example.com:1080#S")!!
+        assertEquals("", LinkParser.parse(noAuth.toShareLink())!!.username)
+        val userOnly = LinkParser.parse("socks://alice@proxy.example.com:1080#S")!!
+        val userOnlyRt = LinkParser.parse(userOnly.toShareLink())!!
+        assertEquals("alice", userOnlyRt.username)
+        assertEquals("", userOnlyRt.credential)
+    }
+
+    @Test
+    fun parser_socksHttpRejectsInvalid() {
+        assertEquals(null, LinkParser.parse("socks://proxy.example.com:0#S"))
+        assertEquals(null, LinkParser.parse("socks://proxy.example.com:70000#S"))
+        assertEquals(null, LinkParser.parse("http://proxy.example.com#H"))
+        assertEquals(null, LinkParser.parse("https://proxy.example.com:443#H"))
+    }
+
+    @Test
+    fun profileJson_usernameRoundTripAndLegacyCompat() {
+        val p = LinkParser.parse("socks://alice:s3cret@proxy.example.com:1080#S")!!
+        val restored = Profile.fromJson(p.toJson())!!
+        assertEquals(Protocol.SOCKS, restored.protocol)
+        assertEquals("alice", restored.username)
+        assertEquals("s3cret", restored.credential)
+        // Profiles saved before the username field existed still load.
+        val legacy = p.toJson().apply { remove("username") }
+        assertEquals("", Profile.fromJson(legacy)!!.username)
+    }
+
+    private fun proxyOutbound(config: String) =
+        org.json.JSONObject(config).getJSONArray("outbounds").getJSONObject(0)
+
+    private fun routingRules(config: String) =
+        org.json.JSONObject(config).getJSONObject("routing").getJSONArray("rules")
+
+    @Test
+    fun xrayConfig_socksHttpFlatOutbound() {
+        val socks = LinkParser.parse("socks://alice:s3cret@proxy.example.com:1080#S")!!
+        for (config in listOf(
+            XrayConfig.build(socks, listOf("1.1.1.1")),
+            XrayConfig.buildForPing(socks)
+        )) {
+            val outbound = proxyOutbound(config)
+            assertEquals("socks", outbound.getString("protocol"))
+            val settings = outbound.getJSONObject("settings")
+            assertEquals("proxy.example.com", settings.getString("address"))
+            assertEquals(1080, settings.getInt("port"))
+            assertEquals(8, settings.getInt("level"))
+            assertEquals("alice", settings.getString("user"))
+            assertEquals("s3cret", settings.getString("pass"))
+            assertFalse(settings.has("servers"))
+            val stream = outbound.getJSONObject("streamSettings")
+            assertEquals("tcp", stream.getString("network"))
+            assertEquals("none", stream.getString("security"))
+            assertFalse(stream.has("tlsSettings"))
+        }
+        // No username -> no user/pass keys at all.
+        val noAuth = LinkParser.parse("http://proxy.example.com:8080#H")!!
+        val httpOut = proxyOutbound(XrayConfig.build(noAuth, listOf("1.1.1.1")))
+        assertEquals("http", httpOut.getString("protocol"))
+        assertFalse(httpOut.getJSONObject("settings").has("user"))
+        assertFalse(httpOut.getJSONObject("settings").has("pass"))
+        // TLS only when the profile says so.
+        val tls = LinkParser.parse(
+            "http://carol:pw@proxy.example.com:8443?security=tls&sni=proxy.example.com#HT"
+        )!!
+        val tlsStream = proxyOutbound(XrayConfig.build(tls, listOf("1.1.1.1")))
+            .getJSONObject("streamSettings")
+        assertEquals("tcp", tlsStream.getString("network"))
+        assertEquals("tls", tlsStream.getString("security"))
+        assertEquals(
+            "proxy.example.com",
+            tlsStream.getJSONObject("tlsSettings").getString("serverName")
+        )
+    }
+
+    @Test
+    fun xrayConfig_customPortsAndSniffing() {
+        val p = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls#DE"
+        )!!
+        val custom = XrayConfig.build(
+            p, listOf("1.1.1.1"),
+            options = XrayOptions(socksPort = 20808, httpPort = 20809)
+        )
+        val inbounds = org.json.JSONObject(custom).getJSONArray("inbounds")
+        assertEquals(20808, inbounds.getJSONObject(0).getInt("port"))
+        assertEquals("socks", inbounds.getJSONObject(0).getString("protocol"))
+        assertEquals(20809, inbounds.getJSONObject(1).getInt("port"))
+        assertEquals("http", inbounds.getJSONObject(1).getString("protocol"))
+        // Sniffing on by default in every inbound (socks/http/tun).
+        for (i in 0 until inbounds.length()) {
+            assertTrue(inbounds.getJSONObject(i).getJSONObject("sniffing")
+                .getBoolean("enabled"))
+        }
+        val noSniff = XrayConfig.build(
+            p, listOf("1.1.1.1"), options = XrayOptions(sniffingEnabled = false)
+        )
+        val noSniffInbounds = org.json.JSONObject(noSniff).getJSONArray("inbounds")
+        assertEquals(3, noSniffInbounds.length())
+        for (i in 0 until noSniffInbounds.length()) {
+            assertFalse(noSniffInbounds.getJSONObject(i).getJSONObject("sniffing")
+                .getBoolean("enabled"))
+        }
+    }
+
+    @Test
+    fun xrayConfig_muxOnlyWhenEnabledAndNoFlow() {
+        val vless = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls#DE"
+        )!!
+        // Default: no multiplex anywhere.
+        assertFalse(XrayConfig.build(vless, listOf("1.1.1.1")).contains("multiplex"))
+        val muxed = proxyOutbound(XrayConfig.build(
+            vless, listOf("1.1.1.1"), options = XrayOptions(muxEnabled = true)
+        )).getJSONObject("settings").getJSONObject("multiplex")
+        assertTrue(muxed.getBoolean("enabled"))
+        assertEquals(8, muxed.getInt("concurrency"))
+        // VMess multiplexes too; flow (Vision) never does.
+        val vmess = LinkParser.parse(
+            "vmess://11111111-2222-3333-4444-555555555555@vm.example.com:443?security=tls#VM"
+        )!!
+        assertTrue(XrayConfig.build(
+            vmess, listOf("1.1.1.1"), options = XrayOptions(muxEnabled = true)
+        ).contains("\"multiplex\""))
+        val vision = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443" +
+                "?security=reality&pbk=KEY&sid=ab&flow=xtls-rprx-vision#VL"
+        )!!
+        assertFalse(XrayConfig.build(
+            vision, listOf("1.1.1.1"), options = XrayOptions(muxEnabled = true)
+        ).contains("multiplex"))
+        // Other protocols never get multiplex.
+        for (link in listOf(
+            "trojan://secret@tr.example.com:8443#TR",
+            "ss://YWVzLTI1Ni1nY206bXktcGFzc3dvcmQ@ss.example.com:8388#SS",
+            "socks://alice:s3cret@proxy.example.com:1080#S",
+            "http://proxy.example.com:8080#H"
+        )) {
+            assertFalse(link, XrayConfig.build(
+                LinkParser.parse(link)!!, listOf("1.1.1.1"),
+                options = XrayOptions(muxEnabled = true)
+            ).contains("multiplex"))
+        }
+    }
+
+    @Test
+    fun xrayConfig_bypassLanOffRemovesPrivateCidrs() {
+        val p = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls#DE"
+        )!!
+        val on = XrayConfig.build(p, listOf("1.1.1.1"))
+        assertTrue(on.contains("192.168.0.0/16"))
+        val off = XrayConfig.build(
+            p, listOf("1.1.1.1"), options = XrayOptions(bypassLan = false)
+        )
+        for (cidr in XrayConfig.PRIVATE_CIDRS) assertFalse(cidr, off.contains(cidr))
+        // DNS rule and catch-all survive; nothing routes direct anymore.
+        val rules = routingRules(off)
+        assertEquals(2, rules.length())
+        assertEquals("53", rules.getJSONObject(0).getString("port"))
+        assertEquals("proxy", rules.getJSONObject(1).getString("outboundTag"))
+    }
+
+    @Test
+    fun xrayConfig_customDomainRulesOrderAndNormalization() {
+        val p = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls#DE"
+        )!!
+        val config = XrayConfig.build(
+            p, listOf("1.1.1.1"),
+            options = XrayOptions(
+                blockDomains = listOf("ads.example.com", "keyword:tracker", "geosite:ads"),
+                directDomains = listOf(
+                    "https://Bank.Example.com/login?x=1", "*.local.example.org",
+                    "full:exact.example.net"
+                ),
+                proxyDomains = listOf("domain:video.example.com", "regexp:^.*\\.cdn\\.example$")
+            )
+        )
+        val rules = routingRules(config)
+        // DNS, block, direct, proxy, private CIDRs, catch-all.
+        assertEquals(6, rules.length())
+        assertEquals("53", rules.getJSONObject(0).getString("port"))
+        assertEquals("proxy", rules.getJSONObject(0).getString("outboundTag"))
+
+        assertEquals("block", rules.getJSONObject(1).getString("outboundTag"))
+        val block = rules.getJSONObject(1).getJSONArray("domain")
+        assertEquals(2, block.length()) // geosite: entry dropped
+        assertEquals("domain:ads.example.com", block.getString(0))
+        assertEquals("keyword:tracker", block.getString(1))
+
+        assertEquals("direct", rules.getJSONObject(2).getString("outboundTag"))
+        val direct = rules.getJSONObject(2).getJSONArray("domain")
+        assertEquals("domain:bank.example.com", direct.getString(0))
+        assertEquals("domain:local.example.org", direct.getString(1))
+        assertEquals("full:exact.example.net", direct.getString(2))
+
+        assertEquals("proxy", rules.getJSONObject(3).getString("outboundTag"))
+        val proxy = rules.getJSONObject(3).getJSONArray("domain")
+        assertEquals("domain:video.example.com", proxy.getString(0))
+        assertEquals("regexp:^.*\\.cdn\\.example$", proxy.getString(1))
+
+        assertTrue(rules.getJSONObject(4).has("ip"))
+        assertEquals("direct", rules.getJSONObject(4).getString("outboundTag"))
+        assertEquals("tcp,udp", rules.getJSONObject(5).getString("network"))
+        assertEquals("proxy", rules.getJSONObject(5).getString("outboundTag"))
+        assertFalse(config.contains("geoip"))
+        assertFalse(config.contains("geosite"))
+    }
+
+    @Test
+    fun xrayConfig_ipv6QueryStrategyAndAllowInsecureOverride() {
+        val p = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443" +
+                "?security=tls&sni=de.example.com#DE"
+        )!!
+        fun queryStrategy(config: String) = org.json.JSONObject(config)
+            .getJSONObject("dns").getString("queryStrategy")
+        fun allowInsecure(config: String) = proxyOutbound(config)
+            .getJSONObject("streamSettings").getJSONObject("tlsSettings")
+            .getBoolean("allowInsecure")
+        // Defaults: IPv4-only DNS, profile's own allowInsecure (false).
+        val def = XrayConfig.build(p, listOf("1.1.1.1"))
+        assertEquals("UseIPv4", queryStrategy(def))
+        assertFalse(allowInsecure(def))
+        val overridden = XrayConfig.build(
+            p, listOf("1.1.1.1"),
+            options = XrayOptions(ipv6Enabled = true, allowInsecureOverride = true)
+        )
+        assertEquals("UseIP", queryStrategy(overridden))
+        assertTrue(allowInsecure(overridden))
+        // Override never turns a profile's own allowInsecure off.
+        val insecureProfile = LinkParser.parse(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443" +
+                "?security=tls&allowInsecure=1#DE"
+        )!!
+        assertTrue(allowInsecure(XrayConfig.build(insecureProfile, listOf("1.1.1.1"))))
+    }
+
+    @Test
+    fun xrayConfig_neverGeoFilesInAnyMode() {
+        val links = listOf(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443?security=tls#DE",
+            "socks://alice:s3cret@proxy.example.com:1080#S",
+            "http://proxy.example.com:8080#H"
+        )
+        val optionSets = listOf(
+            XrayOptions(),
+            XrayOptions(
+                muxEnabled = true, sniffingEnabled = false, bypassLan = false,
+                ipv6Enabled = true, allowInsecureOverride = true,
+                directDomains = listOf("geoip:private", "example.com"),
+                proxyDomains = listOf("geosite:cn"),
+                blockDomains = listOf("ads.example.com")
+            )
+        )
+        for (link in links) for (options in optionSets) {
+            val p = LinkParser.parse(link)!!
+            for (config in listOf(
+                XrayConfig.build(p, listOf("1.1.1.1"), options = options),
+                XrayConfig.buildForPing(p, options)
+            )) {
+                assertFalse(config, config.contains("geoip"))
+                assertFalse(config, config.contains("geosite"))
+            }
+        }
     }
 }

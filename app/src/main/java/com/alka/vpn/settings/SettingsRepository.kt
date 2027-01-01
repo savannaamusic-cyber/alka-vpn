@@ -49,7 +49,27 @@ data class AppSettings(
     val splitMode: SplitMode = SplitMode.OFF,
     val splitPackages: Set<String> = emptySet(),
     val haptics: Boolean = true,
-    val animations: Boolean = true
+    val animations: Boolean = true,
+    /** Xray multiplex (vless/vmess without flow); off by default (Vision/REALITY). */
+    val muxEnabled: Boolean = false,
+    /** Inbound sniffing (http/tls/quic dest override) for domain routing. */
+    val sniffingEnabled: Boolean = true,
+    /** Local SOCKS inbound port of the Xray core. */
+    val socksPort: Int = 10808,
+    /** Local HTTP inbound port of the Xray core. */
+    val httpPort: Int = 10809,
+    /** Private/LAN CIDRs go direct instead of through the proxy. */
+    val bypassLan: Boolean = true,
+    /** DNS queryStrategy UseIP (true) vs UseIPv4 (false). */
+    val ipv6Enabled: Boolean = false,
+    /** Force tlsSettings.allowInsecure=true for every TLS outbound. */
+    val allowInsecureOverride: Boolean = false,
+    /** Periodically refresh subscriptions (UI/scheduler side). */
+    val autoUpdateSubs: Boolean = false,
+    /** Custom routing domains, one per line or comma-separated. */
+    val routingDirectDomains: String = "",
+    val routingProxyDomains: String = "",
+    val routingBlockDomains: String = ""
 ) {
     /** DNS servers applied inside the tunnel once connected. */
     fun tunnelDnsServers(): List<String> = when (dnsMode) {
@@ -109,7 +129,18 @@ class SettingsRepository(context: Context) {
                 .getOrDefault(SplitMode.OFF),
             splitPackages = prefs.getStringSet("splitPackages", emptySet())?.toSet() ?: emptySet(),
             haptics = prefs.getBoolean("haptics", true),
-            animations = prefs.getBoolean("animations", true)
+            animations = prefs.getBoolean("animations", true),
+            muxEnabled = prefs.getBoolean("muxEnabled", false),
+            sniffingEnabled = prefs.getBoolean("sniffingEnabled", true),
+            socksPort = prefs.getInt("socksPort", 10808),
+            httpPort = prefs.getInt("httpPort", 10809),
+            bypassLan = prefs.getBoolean("bypassLan", true),
+            ipv6Enabled = prefs.getBoolean("ipv6Enabled", false),
+            allowInsecureOverride = prefs.getBoolean("allowInsecureOverride", false),
+            autoUpdateSubs = prefs.getBoolean("autoUpdateSubs", false),
+            routingDirectDomains = prefs.getString("routingDirectDomains", "") ?: "",
+            routingProxyDomains = prefs.getString("routingProxyDomains", "") ?: "",
+            routingBlockDomains = prefs.getString("routingBlockDomains", "") ?: ""
         )
     }
 
@@ -134,6 +165,17 @@ class SettingsRepository(context: Context) {
             .putStringSet("splitPackages", next.splitPackages)
             .putBoolean("haptics", next.haptics)
             .putBoolean("animations", next.animations)
+            .putBoolean("muxEnabled", next.muxEnabled)
+            .putBoolean("sniffingEnabled", next.sniffingEnabled)
+            .putInt("socksPort", next.socksPort)
+            .putInt("httpPort", next.httpPort)
+            .putBoolean("bypassLan", next.bypassLan)
+            .putBoolean("ipv6Enabled", next.ipv6Enabled)
+            .putBoolean("allowInsecureOverride", next.allowInsecureOverride)
+            .putBoolean("autoUpdateSubs", next.autoUpdateSubs)
+            .putString("routingDirectDomains", next.routingDirectDomains)
+            .putString("routingProxyDomains", next.routingProxyDomains)
+            .putString("routingBlockDomains", next.routingBlockDomains)
             .apply()
     }
 

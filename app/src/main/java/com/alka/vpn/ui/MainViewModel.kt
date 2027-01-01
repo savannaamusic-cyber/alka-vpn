@@ -27,7 +27,6 @@ import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileStore
 import com.alka.vpn.xray.ProfileTools
 import com.alka.vpn.xray.Subscription
-import com.alka.vpn.xray.XrayConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -42,6 +41,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -179,6 +180,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshEffectiveEngine()
         registerNetworkCallback(app)
+        // «به‌روزرسانی خودکار اشتراک‌ها»: once per app open, in the
+        // background; failures only land in the log, never a popup.
+        if (settings.value.autoUpdateSubs && subscriptions.value.isNotEmpty()) {
+            viewModelScope.launch {
+                LogStore.log(
+                    "xray",
+                    "Auto-updating ${subscriptions.value.size} subscription(s) on open"
+                )
+                subscriptions.value.forEach { sub ->
+                    runCatching { updateSubscriptionInternal(sub, silent = true) }
+                        .onFailure {
+                            LogStore.log(
+                                "xray",
+                                "Auto-update of ${sub.name} failed: ${it.message}"
+                            )
+                        }
+                }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -230,6 +250,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDarkTheme(dark: Boolean) {
         settingsRepo.update { it.copy(darkTheme = dark) }
+    }
+
+    /** Generic settings update for the advanced-settings UI. */
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        settingsRepo.update(transform)
     }
 
     private fun registerNetworkCallback(app: Application) {
@@ -338,7 +363,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _speedTesting.value = true
         viewModelScope.launch {
             val port = when (_effectiveEngine.value) {
-                EffectiveEngine.XRAY -> XrayConfig.SOCKS_PORT
+                EffectiveEngine.XRAY -> settings.value.socksPort
                 EffectiveEngine.TOR -> TorEngine.SOCKS_PORT
             }
             val result = runCatching { SpeedTest.downloadMbps(port) }.getOrNull()
@@ -416,15 +441,102 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _notice.value = "لینک معتبری پیدا نشد. لینک باید با vless:// یا vmess:// یا trojan:// یا ss:// شروع بشه."
             return
         }
+        val added = addImportedProfiles(parsed)
+        _notice.value = "$added کانفیگ اضافه شد ✅"
+    }
+
+    /** Add parsed profiles and make sure V2Ray is usable right away. */
+    private fun addImportedProfiles(parsed: List<Profile>): Int {
         val added = profileStore.addAll(parsed)
         LogStore.log("xray", "Imported $added profile(s)")
-        _notice.value = "$added کانفیگ اضافه شد ✅"
         // Importing a config switches to V2Ray.
-        if (settings.value.engineMode == EngineMode.TOR) {
+        if (added > 0 && settings.value.engineMode == EngineMode.TOR) {
             settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
         }
         refreshEffectiveEngine()
+        return added
     }
+
+    /**
+     * QR scan / QR-image result, processed like a clipboard import:
+     * config link(s) are imported directly; a bare http(s) URL is a
+     * subscription and is added (or refreshed when already present).
+     */
+    fun importScannedText(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isBlank()) {
+            _notice.value = "کد QR خالی بود؛ کانفیگی پیدا نشد."
+            return
+        }
+        if (LinkParser.parseMany(trimmed).isNotEmpty()) {
+            importLinks(trimmed)
+            return
+        }
+        val url = trimmed.lines().map { it.trim() }
+            .firstOrNull { it.startsWith("http://", true) || it.startsWith("https://", true) }
+        if (url != null) {
+            val existing = subscriptions.value.firstOrNull { it.url == url }
+            if (existing != null) {
+                _notice.value = "این اشتراک از قبل هست؛ در حال به‌روزرسانی…"
+                updateSubscription(existing)
+            } else {
+                _notice.value = "اشتراک از کد QR اضافه شد؛ در حال دریافت کانفیگ‌ها…"
+                addSubscription("اشتراک QR", url)
+            }
+            return
+        }
+        _notice.value = "داخل کد QR لینک کانفیگ یا اشتراک معتبری نبود. " +
+            "لینک باید با vless:// یا vmess:// یا trojan:// یا ss:// یا http شروع بشه."
+    }
+
+    /**
+     * Import every config link inside a text file's content. Plain link
+     * lines and base64 subscription bodies are both accepted.
+     */
+    fun importFileText(text: String) {
+        val parsed = LinkParser.parseSubscriptionBody(text, "")
+        if (parsed.isEmpty()) {
+            _notice.value = "داخل فایل لینک کانفیگ معتبری پیدا نشد."
+            return
+        }
+        val added = addImportedProfiles(parsed)
+        _notice.value = "$added کانفیگ از فایل اضافه شد ✅"
+    }
+
+    /**
+     * «ایمپورت از لینک»: download [url] (15s timeout, IO) and import
+     * every config link inside it (plain or base64 body).
+     */
+    fun importFromUrl(url: String) {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("http://", true) &&
+            !trimmed.startsWith("https://", true)
+        ) {
+            _notice.value = "لینک معتبر نیست؛ باید با http:// یا https:// شروع بشه."
+            return
+        }
+        _notice.value = "در حال دانلود کانفیگ‌ها از لینک…"
+        viewModelScope.launch {
+            try {
+                val body = withContext(Dispatchers.IO) { fetchUrl(trimmed) }
+                val parsed = LinkParser.parseSubscriptionBody(body, "")
+                if (parsed.isEmpty()) {
+                    _notice.value = "از این لینک کانفیگ معتبری درنیومد؛ " +
+                        "مطمئن شو لینک مستقیم کانفیگ/اشتراکه."
+                } else {
+                    val added = addImportedProfiles(parsed)
+                    _notice.value = "$added کانفیگ از لینک اضافه شد ✅"
+                }
+            } catch (e: Exception) {
+                LogStore.log("xray", "Import from URL failed: ${e.message}")
+                _notice.value = "دانلود از لینک ناموفق بود: ${e.message ?: "خطای شبکه"}"
+            }
+        }
+    }
+
+    /** «مرتب‌سازی بر اساس نام»: alphabetical, case-insensitive, stable. */
+    fun sortProfilesByName(list: List<Profile>): List<Profile> =
+        list.sortedBy { it.name.lowercase() }
 
     fun selectProfile(id: String) {
         profileStore.select(id)
@@ -563,22 +675,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSubscription(sub: Subscription) {
         viewModelScope.launch {
-            try {
-                val body = withContext(Dispatchers.IO) { fetchUrl(sub.url) }
-                val parsed = LinkParser.parseSubscriptionBody(body, sub.id)
-                if (parsed.isEmpty()) {
-                    _notice.value = "اشتراک «${sub.name}» کانفیگ معتبری نداشت."
-                } else {
-                    profileStore.replaceSubscriptionProfiles(sub.id, parsed)
-                    LogStore.log("xray", "Subscription ${sub.name}: ${parsed.size} profile(s)")
+            runCatching { updateSubscriptionInternal(sub, silent = false) }
+        }
+    }
+
+    /**
+     * One subscription refresh. With [silent] (auto-update on app open)
+     * failures are only logged, never shown as a popup.
+     */
+    private suspend fun updateSubscriptionInternal(sub: Subscription, silent: Boolean) {
+        try {
+            val body = withContext(Dispatchers.IO) { fetchUrl(sub.url) }
+            val parsed = LinkParser.parseSubscriptionBody(body, sub.id)
+            if (parsed.isEmpty()) {
+                LogStore.log("xray", "Subscription ${sub.name}: no valid configs")
+                if (!silent) _notice.value = "اشتراک «${sub.name}» کانفیگ معتبری نداشت."
+            } else {
+                profileStore.replaceSubscriptionProfiles(sub.id, parsed)
+                LogStore.log("xray", "Subscription ${sub.name}: ${parsed.size} profile(s)")
+                if (!silent) {
                     _notice.value = "اشتراک «${sub.name}» به‌روز شد: ${parsed.size} کانفیگ ✅"
-                    if (settings.value.engineMode == EngineMode.TOR) {
-                        settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
-                    }
-                    refreshEffectiveEngine()
                 }
-            } catch (e: Exception) {
-                LogStore.log("xray", "Subscription update failed: ${e.message}")
+                if (settings.value.engineMode == EngineMode.TOR) {
+                    settingsRepo.update { it.copy(engineMode = EngineMode.AUTO) }
+                }
+                refreshEffectiveEngine()
+            }
+        } catch (e: Exception) {
+            LogStore.log("xray", "Subscription update failed: ${e.message}")
+            if (!silent) {
                 _notice.value = "به‌روزرسانی اشتراک ناموفق بود: ${e.message ?: "خطای شبکه"}"
             }
         }
@@ -589,6 +714,102 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSubscription(id: String) {
         profileStore.deleteSubscription(id)
         refreshEffectiveEngine()
+    }
+
+    // --- Backup / restore -------------------------------------------------------
+
+    /** JSON backup: every profile's share link + subscription URLs + main settings. */
+    fun buildBackupJson(): String = BackupCodec.encode(
+        links = profiles.value.map { it.toShareLink() },
+        subscriptions = subscriptions.value,
+        settings = settings.value
+    )
+
+    /**
+     * Restore a backup by ADDING to what exists (nothing is deleted):
+     * config links become manual profiles, missing subscriptions are
+     * re-added (refresh them from the tools menu), main settings are
+     * applied. Reports exactly what was added.
+     */
+    fun restoreBackup(json: String) {
+        val backup = BackupCodec.parse(json)
+        if (backup == null) {
+            _notice.value = "فایل بکاپ معتبر نیست؛ فایل JSON بکاپ ALKANG رو انتخاب کن."
+            return
+        }
+        if (backup.links.isEmpty() && backup.subscriptions.isEmpty() &&
+            backup.settings == null
+        ) {
+            _notice.value = "داخل بکاپ چیزی برای بازیابی نبود."
+            return
+        }
+        val parsed = LinkParser.parseMany(backup.links.joinToString("\n"))
+        val addedProfiles = if (parsed.isEmpty()) 0 else addImportedProfiles(parsed)
+        var addedSubs = 0
+        backup.subscriptions.forEach { sub ->
+            if (sub.url.isNotBlank() &&
+                subscriptions.value.none { it.url == sub.url }
+            ) {
+                profileStore.addSubscription(
+                    Subscription(name = sub.name.ifBlank { "اشتراک" }, url = sub.url)
+                )
+                addedSubs++
+            }
+        }
+        val settingsApplied = backup.settings?.let {
+            applyBackupSettings(it)
+            true
+        } ?: false
+        LogStore.log(
+            "xray",
+            "Backup restored: $addedProfiles profile(s), $addedSubs subscription(s), " +
+                "settings=$settingsApplied"
+        )
+        _notice.value = "بازیابی انجام شد ✅ $addedProfiles کانفیگ و $addedSubs اشتراک " +
+            "اضافه شد" +
+            (if (settingsApplied) " و تنظیمات اصلی اعمال شد." else ".") +
+            (if (addedSubs > 0)
+                " برای دریافت کانفیگ اشتراک‌ها، «به‌روزرسانی همه اشتراک‌ها» رو بزن."
+            else "")
+        refreshEffectiveEngine()
+    }
+
+    /** Apply the main settings stored in a backup; invalid values are ignored. */
+    private fun applyBackupSettings(json: JSONObject) {
+        updateSettings { s ->
+            s.copy(
+                engineMode = runCatching {
+                    EngineMode.valueOf(json.optString("engineMode", s.engineMode.name))
+                }.getOrDefault(s.engineMode),
+                darkTheme = json.optBoolean("darkTheme", s.darkTheme),
+                mtu = json.optInt("mtu", s.mtu).takeIf { it in 1280..1500 } ?: s.mtu,
+                autoReconnect = json.optBoolean("autoReconnect", s.autoReconnect),
+                keepVpnAfterClose = json.optBoolean("keepVpnAfterClose", s.keepVpnAfterClose),
+                connectTimeoutSec = json.optInt("connectTimeoutSec", s.connectTimeoutSec)
+                    .takeIf { it in 5..180 } ?: s.connectTimeoutSec,
+                muxEnabled = json.optBoolean("muxEnabled", s.muxEnabled),
+                sniffingEnabled = json.optBoolean("sniffingEnabled", s.sniffingEnabled),
+                socksPort = json.optInt("socksPort", s.socksPort)
+                    .takeIf { it in 1024..65535 } ?: s.socksPort,
+                httpPort = json.optInt("httpPort", s.httpPort)
+                    .takeIf { it in 1024..65535 } ?: s.httpPort,
+                bypassLan = json.optBoolean("bypassLan", s.bypassLan),
+                ipv6Enabled = json.optBoolean("ipv6Enabled", s.ipv6Enabled),
+                allowInsecureOverride = json.optBoolean(
+                    "allowInsecureOverride", s.allowInsecureOverride
+                ),
+                autoUpdateSubs = json.optBoolean("autoUpdateSubs", s.autoUpdateSubs),
+                routingDirectDomains = json.optString(
+                    "routingDirectDomains", s.routingDirectDomains
+                ),
+                routingProxyDomains = json.optString(
+                    "routingProxyDomains", s.routingProxyDomains
+                ),
+                routingBlockDomains = json.optString(
+                    "routingBlockDomains", s.routingBlockDomains
+                )
+            )
+        }
     }
 
     private fun fetchUrl(url: String): String {
@@ -639,5 +860,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _durationSec.value = 0
         _downSpeed.value = null
         _upSpeed.value = null
+    }
+}
+
+/** Parsed ALKANG backup file (see [BackupCodec]). */
+data class ParsedBackup(
+    val links: List<String>,
+    val subscriptions: List<Subscription>,
+    val settings: JSONObject?
+)
+
+/**
+ * Pure backup (de)serialization, unit-testable without Android:
+ * `{app, version, exportedAt, configs:[share links],
+ *   subscriptions:[{name,url}], settings:{...}}`.
+ */
+object BackupCodec {
+    const val BACKUP_VERSION = 1
+
+    fun encode(
+        links: List<String>,
+        subscriptions: List<Subscription>,
+        settings: AppSettings,
+        exportedAtEpochMs: Long = System.currentTimeMillis()
+    ): String {
+        val root = JSONObject()
+        root.put("app", "ALKANG")
+        root.put("version", BACKUP_VERSION)
+        root.put("exportedAt", exportedAtEpochMs)
+        root.put("configs", JSONArray(links))
+        root.put(
+            "subscriptions",
+            JSONArray().apply {
+                subscriptions.forEach { sub ->
+                    put(JSONObject().put("name", sub.name).put("url", sub.url))
+                }
+            }
+        )
+        root.put(
+            "settings",
+            JSONObject().apply {
+                put("engineMode", settings.engineMode.name)
+                put("darkTheme", settings.darkTheme)
+                put("mtu", settings.mtu)
+                put("autoReconnect", settings.autoReconnect)
+                put("keepVpnAfterClose", settings.keepVpnAfterClose)
+                put("connectTimeoutSec", settings.connectTimeoutSec)
+                put("muxEnabled", settings.muxEnabled)
+                put("sniffingEnabled", settings.sniffingEnabled)
+                put("socksPort", settings.socksPort)
+                put("httpPort", settings.httpPort)
+                put("bypassLan", settings.bypassLan)
+                put("ipv6Enabled", settings.ipv6Enabled)
+                put("allowInsecureOverride", settings.allowInsecureOverride)
+                put("autoUpdateSubs", settings.autoUpdateSubs)
+                put("routingDirectDomains", settings.routingDirectDomains)
+                put("routingProxyDomains", settings.routingProxyDomains)
+                put("routingBlockDomains", settings.routingBlockDomains)
+            }
+        )
+        return root.toString(2)
+    }
+
+    /** Null when [json] is not a recognizable ALKANG backup. */
+    fun parse(json: String): ParsedBackup? {
+        val root = runCatching { JSONObject(json.trim()) }.getOrNull() ?: return null
+        val configs = root.optJSONArray("configs")
+        val subs = root.optJSONArray("subscriptions")
+        val settings = root.optJSONObject("settings")
+        if (configs == null && subs == null && settings == null) return null
+        val links = mutableListOf<String>()
+        if (configs != null) {
+            for (i in 0 until configs.length()) {
+                configs.optString(i).trim().takeIf { it.isNotEmpty() }
+                    ?.let { links += it }
+            }
+        }
+        val subscriptions = mutableListOf<Subscription>()
+        if (subs != null) {
+            for (i in 0 until subs.length()) {
+                val item = subs.optJSONObject(i) ?: continue
+                val url = item.optString("url").trim()
+                if (url.isEmpty()) continue
+                subscriptions += Subscription(
+                    name = item.optString("name", "اشتراک").ifBlank { "اشتراک" },
+                    url = url
+                )
+            }
+        }
+        return ParsedBackup(links, subscriptions, settings)
     }
 }

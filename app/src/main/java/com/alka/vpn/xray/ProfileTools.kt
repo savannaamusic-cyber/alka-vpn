@@ -17,7 +17,7 @@ object ProfileTools {
         p.network, p.security, p.sni.lowercase(), p.host.lowercase(), p.path,
         p.flow, p.fingerprint, p.publicKey, p.shortId, p.encryption.lowercase(),
         p.method.lowercase(), p.headerType, p.alpn, p.allowInsecure.toString(),
-        p.spiderX, p.xhttpMode, p.seed
+        p.spiderX, p.xhttpMode, p.seed, p.username
     ).joinToString("|")
 
     /**

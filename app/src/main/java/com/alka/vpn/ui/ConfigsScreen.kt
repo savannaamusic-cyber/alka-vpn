@@ -4,7 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -29,19 +35,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NetworkPing
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
@@ -72,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -81,8 +96,20 @@ import androidx.compose.ui.unit.dp
 import com.alka.vpn.engine.EngineState
 import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileTools
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val ProtocolOrange = Color(0xFFF57C00)
 
@@ -112,9 +139,12 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var sortByPing by remember { mutableStateOf(false) }
+    var sortByName by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
     var showManualImport by remember { mutableStateOf(false) }
+    var showImportUrlDialog by remember { mutableStateOf(false) }
+    var qrTarget by remember { mutableStateOf<Profile?>(null) }
     var showSubscriptionDialog by remember { mutableStateOf(false) }
     var showSubscriptionSettings by remember { mutableStateOf(false) }
     var confirmDeleteGroup by remember { mutableStateOf(false) }
@@ -140,7 +170,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
     val groupProfiles = remember(profiles, group) {
         ProfileTools.filterGroup(profiles, group)
     }
-    val visible = remember(groupProfiles, query, sortByPing, pingResults) {
+    val visible = remember(groupProfiles, query, sortByPing, sortByName, pingResults) {
         var list = groupProfiles
         if (query.isNotBlank()) {
             list = list.filter {
@@ -150,6 +180,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             }
         }
         if (sortByPing) list = ProfileTools.sortByPing(list, pingResults)
+        else if (sortByName) list = vm.sortProfilesByName(list)
         list
     }
     val groupName = when (group) {
@@ -163,6 +194,89 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
             as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    // --- Import / backup launchers (QR, image, file, backup) -----------------
+
+    suspend fun readUriText(uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        }.getOrNull()
+    }
+
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        // contents == null means the user backed out of the scanner.
+        result?.contents?.let { vm.importScannedText(it) }
+    }
+    val qrImageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val decoded = withContext(Dispatchers.IO) {
+                    runCatching { decodeQrFromImage(context, uri) }.getOrNull()
+                }
+                if (decoded.isNullOrBlank()) {
+                    vm.showNotice(
+                        "کد QR توی این تصویر پیدا نشد؛ تصویر واضح‌تر و کاملِ کد رو انتخاب کن."
+                    )
+                } else {
+                    vm.importScannedText(decoded)
+                }
+            }
+        }
+    }
+    val importFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = readUriText(uri)
+                if (text.isNullOrBlank()) {
+                    vm.showNotice("فایل خونده نشد یا خالیه؛ فایل متنی لینک‌های کانفیگ رو انتخاب کن.")
+                } else {
+                    vm.importFileText(text)
+                }
+            }
+        }
+    }
+    val backupCreateLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(vm.buildBackupJson().toByteArray(Charsets.UTF_8))
+                        } != null
+                    }.getOrDefault(false)
+                }
+                vm.showNotice(
+                    if (ok) {
+                        "بکاپ ذخیره شد ✅ (${profiles.size} کانفیگ، " +
+                            "${subscriptions.size} اشتراک و تنظیمات اصلی)"
+                    } else {
+                        "ذخیره بکاپ ناموفق بود؛ یه جای دیگه رو انتخاب کن."
+                    }
+                )
+            }
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = readUriText(uri)
+                if (text.isNullOrBlank()) {
+                    vm.showNotice("فایل بکاپ خونده نشد یا خالیه.")
+                } else {
+                    vm.restoreBackup(text)
+                }
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -215,6 +329,49 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                         onClick = { addMenuOpen = false; showSubscriptionDialog = true }
                     )
+                    DropdownMenuItem(
+                        text = { Text("اسکن QR با دوربین") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                        },
+                        onClick = {
+                            addMenuOpen = false
+                            scanLauncher.launch(
+                                ScanOptions().apply {
+                                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                    setPrompt("کد QR کانفیگ یا اشتراک رو جلوی دوربین بگیر")
+                                    setBeepEnabled(false)
+                                    setOrientationLocked(true)
+                                    setBarcodeImageEnabled(false)
+                                }
+                            )
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("ایمپورت QR از تصویر") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null)
+                        },
+                        onClick = {
+                            addMenuOpen = false
+                            qrImageLauncher.launch("image/*")
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("ایمپورت از فایل") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                        },
+                        onClick = {
+                            addMenuOpen = false
+                            importFileLauncher.launch(arrayOf("text/*"))
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("ایمپورت از لینک (URL)") },
+                        leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                        onClick = { addMenuOpen = false; showImportUrlDialog = true }
+                    )
                 }
             }
             Box {
@@ -263,6 +420,22 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("بکاپ کانفیگ‌ها") },
+                        leadingIcon = { Icon(Icons.Filled.Backup, contentDescription = null) },
+                        onClick = {
+                            toolsOpen = false
+                            backupCreateLauncher.launch("alkang-backup.json")
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("بازیابی از بکاپ") },
+                        leadingIcon = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                        onClick = {
+                            toolsOpen = false
+                            restoreLauncher.launch(arrayOf("application/json", "text/*"))
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("یافتن پیکربندی انتخاب‌شده") },
                         leadingIcon = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
                         enabled = selectedProfile != null,
@@ -273,6 +446,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                             query = ""
                             searchOpen = false
                             sortByPing = false
+                            sortByName = false
                             highlightId = target.id
                             scope.launch {
                                 delay(80)
@@ -285,7 +459,22 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                     DropdownMenuItem(
                         text = { Text("مرتب‌سازی بر اساس نتایج آزمایش") },
                         leadingIcon = { Icon(Icons.Filled.Sort, contentDescription = null) },
-                        onClick = { toolsOpen = false; sortByPing = !sortByPing }
+                        onClick = {
+                            toolsOpen = false
+                            sortByPing = !sortByPing
+                            if (sortByPing) sortByName = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("مرتب‌سازی بر اساس نام") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.SortByAlpha, contentDescription = null)
+                        },
+                        onClick = {
+                            toolsOpen = false
+                            sortByName = !sortByName
+                            if (sortByName) sortByPing = false
+                        }
                     )
                     DropdownMenuItem(
                         text = { Text("آزمایش تأخیر TCP (TCPing)") },
@@ -434,6 +623,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                             context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری کانفیگ"))
                         }
                     },
+                    onShareQr = { qrTarget = profile },
                     onDelete = { deleteTarget = profile },
                     modifier = Modifier.animateItem()
                 )
@@ -546,6 +736,131 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showManualImport = false }) { Text("لغو") }
+            }
+        )
+    }
+
+    if (showImportUrlDialog) {
+        var url by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImportUrlDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("ایمپورت از لینک", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        "لینک مستقیم فایل کانفیگ یا اشتراک رو وارد کن؛ دانلود می‌شه و " +
+                            "همه لینک‌های کانفیگ داخلش اضافه می‌شن.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = url,
+                            onValueChange = { url = it.trim() },
+                            label = { Text("https://…") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.importFromUrl(url)
+                        showImportUrlDialog = false
+                    },
+                    enabled = url.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = RoundedCornerShape(50)
+                ) { Text("دانلود و ایمپورت", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportUrlDialog = false }) { Text("لغو") }
+            }
+        )
+    }
+
+    qrTarget?.let { profile ->
+        val link = remember(profile.id) { profile.toShareLink() }
+        val qrBitmap = remember(profile.id) { makeQrBitmap(link) }
+        AlertDialog(
+            onDismissRequest = { qrTarget = null },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("اشتراک‌گذاری QR", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "${profile.name} ${profile.flagEmoji}".trim(),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    if (qrBitmap != null) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "کد QR کانفیگ ${profile.name}",
+                            modifier = Modifier
+                                .size(260.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White)
+                                .padding(12.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "با اسکن این کد، همین کانفیگ به ALKANG یا v2rayNG اضافه می‌شه.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            "ساخت کد QR برای این کانفیگ ممکن نشد (لینکش خیلی بلنده)؛ " +
+                                "متن لینک رو اشتراک بذار.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            link,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, link)
+                        }
+                        runCatching {
+                            context.startActivity(
+                                Intent.createChooser(intent, "اشتراک‌گذاری کانفیگ")
+                            )
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = RoundedCornerShape(50)
+                ) { Text("اشتراک‌گذاری متن لینک", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { qrTarget = null }) { Text("بستن") }
             }
         )
     }
@@ -743,6 +1058,7 @@ private fun ServerRow(
     onEdit: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onShareQr: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -860,6 +1176,11 @@ private fun ServerRow(
                         onClick = { menuOpen = false; onShare() }
                     )
                     DropdownMenuItem(
+                        text = { Text("اشتراک‌گذاری QR") },
+                        leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
+                        onClick = { menuOpen = false; onShareQr() }
+                    )
+                    DropdownMenuItem(
                         text = { Text("حذف") },
                         leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                         onClick = { menuOpen = false; onDelete() }
@@ -961,4 +1282,69 @@ private fun EditProfileDialog(
             TextButton(onClick = onDismiss) { Text("لغو") }
         }
     )
+}
+
+/** Build a QR bitmap from a share link; null when the link is too long. */
+private fun makeQrBitmap(text: String, sizePx: Int = 720): Bitmap? = runCatching {
+    val hints = mapOf(
+        EncodeHintType.CHARACTER_SET to "UTF-8",
+        EncodeHintType.MARGIN to 1
+    )
+    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    for (x in 0 until sizePx) {
+        for (y in 0 until sizePx) {
+            bitmap.setPixel(
+                x, y,
+                if (matrix.get(x, y)) android.graphics.Color.BLACK
+                else android.graphics.Color.WHITE
+            )
+        }
+    }
+    bitmap
+}.getOrNull()
+
+/**
+ * Decode a QR code from a picked image (downscaled first so huge photos
+ * don't OOM). Tries the normal and inverted luminance. Null = no QR.
+ */
+private fun decodeQrFromImage(context: Context, uri: Uri): String? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+    } ?: return null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= 1024 &&
+        bounds.outHeight / (sample * 2) >= 1024
+    ) {
+        sample *= 2
+    }
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val bitmap = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    } ?: return null
+    try {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 0 || height <= 0) return null
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val source = RGBLuminanceSource(width, height, pixels)
+        val hints = mapOf<DecodeHintType, Any>(
+            DecodeHintType.TRY_HARDER to true,
+            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+            DecodeHintType.CHARACTER_SET to "UTF-8"
+        )
+        val reader = MultiFormatReader()
+        for (candidate in listOf(source, source.invert())) {
+            val result = runCatching {
+                reader.decode(BinaryBitmap(HybridBinarizer(candidate)), hints)
+            }.getOrNull()
+            if (result != null) return result.text
+            reader.reset()
+        }
+        return null
+    } finally {
+        bitmap.recycle()
+    }
 }

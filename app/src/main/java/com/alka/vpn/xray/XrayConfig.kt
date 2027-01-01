@@ -4,6 +4,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
+ * User-tunable core options (Settings -> XrayEngine -> here). Defaults match
+ * AppSettings defaults, so build() without options keeps the old behaviour
+ * except DNS queryStrategy, which is UseIPv4 unless [ipv6Enabled].
+ */
+data class XrayOptions(
+    val muxEnabled: Boolean = false,
+    val sniffingEnabled: Boolean = true,
+    val socksPort: Int = 10808,
+    val httpPort: Int = 10809,
+    val bypassLan: Boolean = true,
+    val ipv6Enabled: Boolean = false,
+    val allowInsecureOverride: Boolean = false,
+    val directDomains: List<String> = emptyList(),
+    val proxyDomains: List<String> = emptyList(),
+    val blockDomains: List<String> = emptyList()
+)
+
+/**
  * Builds a real Xray-core JSON config for a profile, following the v2rayNG
  * template (v2ray_config_with_tun.json): socks inbound (+ tun inbound when
  * the TUN fd is handed to the core), userLevel 8 policy, freedom direct with
@@ -34,16 +52,18 @@ object XrayConfig {
         profile: Profile,
         dnsServers: List<String>,
         mtu: Int = 1400,
-        withTun: Boolean = true
+        withTun: Boolean = true,
+        options: XrayOptions = XrayOptions()
     ): String {
-        val config = baseConfig(profile)
-        val inbounds = JSONArray().put(socksInbound()).put(httpInbound())
-        if (withTun) inbounds.put(tunInbound(mtu))
+        val config = baseConfig(profile, options)
+        val inbounds = JSONArray()
+            .put(socksInbound(options)).put(httpInbound(options))
+        if (withTun) inbounds.put(tunInbound(mtu, options))
         config.put("inbounds", inbounds)
         config.put("stats", JSONObject())
         config.put("policy", policy())
-        config.put("dns", dns(dnsServers))
-        config.put("routing", routing())
+        config.put("dns", dns(dnsServers, options))
+        config.put("routing", routing(options))
         return config.toString()
     }
 
@@ -53,64 +73,70 @@ object XrayConfig {
      * stripped so a ping never collides with the running core's ports and
      * never depends on TUN/DNS state.
      */
-    fun buildForPing(profile: Profile): String {
+    fun buildForPing(
+        profile: Profile,
+        options: XrayOptions = XrayOptions()
+    ): String {
         val config = JSONObject()
         config.put("log", JSONObject().put("loglevel", "warning"))
         config.put("outbounds", JSONArray()
-            .put(outbound(profile))
+            .put(outbound(profile, options))
             .put(directOutbound())
             .put(blockOutbound())
         )
         return config.toString()
     }
 
-    private fun baseConfig(profile: Profile): JSONObject {
+    private fun baseConfig(profile: Profile, options: XrayOptions): JSONObject {
         val config = JSONObject()
         config.put("log", JSONObject().put("loglevel", "warning"))
         config.put("outbounds", JSONArray()
-            .put(outbound(profile))
+            .put(outbound(profile, options))
             .put(directOutbound())
             .put(blockOutbound())
         )
         return config
     }
 
-    private fun sniffing(): JSONObject = JSONObject().apply {
-        put("enabled", true)
-        put("destOverride", JSONArray().put("http").put("tls").put("quic"))
-        put("routeOnly", false)
+    private fun sniffing(options: XrayOptions): JSONObject = JSONObject().apply {
+        put("enabled", options.sniffingEnabled)
+        if (options.sniffingEnabled) {
+            put("destOverride", JSONArray().put("http").put("tls").put("quic"))
+            put("routeOnly", false)
+        }
     }
 
-    private fun socksInbound(): JSONObject = JSONObject().apply {
+    private fun socksInbound(options: XrayOptions): JSONObject = JSONObject().apply {
         put("tag", "socks")
-        put("port", SOCKS_PORT)
+        put("port", options.socksPort)
         put("listen", "127.0.0.1")
         put("protocol", "socks")
         put("settings", JSONObject().apply {
             put("auth", "noauth"); put("udp", true); put("userLevel", 8)
         })
-        put("sniffing", sniffing())
+        put("sniffing", sniffing(options))
     }
 
-    private fun httpInbound(): JSONObject = JSONObject().apply {
+    private fun httpInbound(options: XrayOptions): JSONObject = JSONObject().apply {
         put("tag", "http")
-        put("port", HTTP_PORT)
+        put("port", options.httpPort)
         put("listen", "127.0.0.1")
         put("protocol", "http")
         put("settings", JSONObject().put("userLevel", 8))
-        put("sniffing", sniffing())
+        put("sniffing", sniffing(options))
     }
 
-    private fun tunInbound(mtu: Int): JSONObject = JSONObject().apply {
-        put("tag", "tun")
-        put("protocol", "tun")
-        put("settings", JSONObject().apply {
-            put("name", "xray0")
-            put("MTU", mtu)
-            put("userLevel", 8)
-        })
-        put("sniffing", sniffing())
-    }
+    private fun tunInbound(mtu: Int, options: XrayOptions): JSONObject =
+        JSONObject().apply {
+            put("tag", "tun")
+            put("protocol", "tun")
+            put("settings", JSONObject().apply {
+                put("name", "xray0")
+                put("MTU", mtu)
+                put("userLevel", 8)
+            })
+            put("sniffing", sniffing(options))
+        }
 
     private fun policy(): JSONObject = JSONObject().apply {
         put("levels", JSONObject().put("8", JSONObject().apply {
@@ -127,7 +153,10 @@ object XrayConfig {
         })
     }
 
-    private fun dns(dnsServers: List<String>): JSONObject = JSONObject().apply {
+    private fun dns(
+        dnsServers: List<String>,
+        options: XrayOptions
+    ): JSONObject = JSONObject().apply {
         put("hosts", JSONObject())
         put("servers", JSONArray().apply {
             dnsServers.ifEmpty { listOf("1.1.1.1") }.forEach { server ->
@@ -137,35 +166,104 @@ object XrayConfig {
                 })
             }
         })
-        put("queryStrategy", "UseIP")
+        put("queryStrategy", if (options.ipv6Enabled) "UseIP" else "UseIPv4")
         put("disableCache", false)
         put("tag", "dns")
     }
 
-    private fun routing(): JSONObject = JSONObject().apply {
+    /**
+     * Rule order: DNS (port 53) -> custom domain rules (block, direct,
+     * proxy) -> private CIDRs direct (only when bypassLan) -> catch-all
+     * proxy. Custom rules sit right after DNS so an explicit user rule wins
+     * over the LAN bypass, and DNS can never leak through a direct rule.
+     * No geoip:/geosite: ever (no data files bundled); user entries that
+     * reference them are dropped in [normalizeDomainRule].
+     */
+    private fun routing(options: XrayOptions): JSONObject = JSONObject().apply {
         put("domainStrategy", "AsIs")
-        put("rules", JSONArray()
-            // DNS first: port-53 traffic must go through the proxy even if a
-            // LAN resolver is configured (no DNS leak).
-            .put(JSONObject().apply {
+        val rules = JSONArray()
+        // DNS first: port-53 traffic must go through the proxy even if a
+        // LAN resolver is configured (no DNS leak).
+        rules.put(JSONObject().apply {
+            put("type", "field")
+            put("port", "53")
+            put("network", "tcp,udp")
+            put("outboundTag", "proxy")
+        })
+        // Custom domain rules, block first so a blocked domain can never be
+        // resurrected by a broader direct/proxy entry below it.
+        fun domainRule(domains: List<String>, tag: String) {
+            val normalized = domains.mapNotNull { normalizeDomainRule(it) }.distinct()
+            if (normalized.isEmpty()) return
+            rules.put(JSONObject().apply {
                 put("type", "field")
-                put("port", "53")
-                put("network", "tcp,udp")
-                put("outboundTag", "proxy")
+                put("domain", JSONArray().apply { normalized.forEach { put(it) } })
+                put("outboundTag", tag)
             })
-            // Private/reserved ranges go direct (explicit CIDRs, no geo files).
-            .put(JSONObject().apply {
+        }
+        domainRule(options.blockDomains, "block")
+        domainRule(options.directDomains, "direct")
+        domainRule(options.proxyDomains, "proxy")
+        // Private/reserved ranges go direct (explicit CIDRs, no geo files),
+        // unless the user turned the LAN bypass off.
+        if (options.bypassLan) {
+            rules.put(JSONObject().apply {
                 put("type", "field")
                 put("ip", JSONArray().apply { PRIVATE_CIDRS.forEach { put(it) } })
                 put("outboundTag", "direct")
             })
-            // Explicit catch-all so nothing silently falls to "direct".
-            .put(JSONObject().apply {
-                put("type", "field")
-                put("network", "tcp,udp")
-                put("outboundTag", "proxy")
-            })
-        )
+        }
+        // Explicit catch-all so nothing silently falls to "direct".
+        rules.put(JSONObject().apply {
+            put("type", "field")
+            put("network", "tcp,udp")
+            put("outboundTag", "proxy")
+        })
+        put("rules", rules)
+    }
+
+    /**
+     * One user routing entry -> an Xray domain matcher, or null to drop it.
+     * "example.com", "https://example.com/path" and "*.example.com" become
+     * "domain:example.com"; an explicit domain:/full:/keyword:/regexp:
+     * prefix is kept as-is (regexp/keyword bodies are never mangled).
+     * geoip:/geosite: entries are dropped: no data files are bundled.
+     */
+    private fun normalizeDomainRule(raw: String): String? {
+        val entry = raw.trim()
+        if (entry.isEmpty()) return null
+        val lower = entry.lowercase()
+        if (lower.startsWith("geoip:") || lower.startsWith("geosite:")) return null
+        for (prefix in listOf("domain:", "full:", "keyword:", "regexp:")) {
+            if (lower.startsWith(prefix)) {
+                val body = entry.substring(prefix.length).trim()
+                if (body.isEmpty()) return null
+                // Host-like bodies still get scheme/path stripped; keyword
+                // and regexp bodies are literal matchers, keep them intact.
+                return if (prefix == "domain:" || prefix == "full:") {
+                    val host = normalizeHost(body) ?: return null
+                    prefix + host
+                } else {
+                    prefix + body
+                }
+            }
+        }
+        val host = normalizeHost(entry) ?: return null
+        return "domain:$host"
+    }
+
+    /** "https://WWW.Example.com:8443/a?b" -> "www.example.com". */
+    private fun normalizeHost(raw: String): String? {
+        var host = raw.trim()
+        if (host.contains("://")) host = host.substringAfter("://")
+        host = host.substringBefore('/').substringBefore('?').substringBefore('#')
+        if (host.startsWith("*.")) host = host.substring(2)
+        // Strip a :port suffix (but leave a bare IPv6 literal alone).
+        if (!host.startsWith("[") && host.count { it == ':' } == 1) {
+            host = host.substringBefore(':')
+        }
+        host = host.trim().trimEnd('.').lowercase()
+        return host.ifBlank { null }
     }
 
     private fun directOutbound(): JSONObject = JSONObject().apply {
@@ -200,9 +298,13 @@ object XrayConfig {
      *  - TrojanClientConfig: address, port, level, email, password (no flow)
      *  - ShadowsocksClientConfig: address, port, level, email, method, password
      * The old outbound-level "mux" is also gone (settings.multiplex now);
-     * omitting it keeps multiplex off, which is what we want (REALITY/Vision).
+     * it is emitted only when the user enabled mux AND the profile has no
+     * flow (Vision/REALITY must never be multiplexed).
+     *
+     * SOCKS/HTTP outbounds are flat too (v2rayNG CoreOutboundBuilder):
+     * {address, port, level:8} plus user/pass when a username is set.
      */
-    private fun outbound(profile: Profile): JSONObject {
+    private fun outbound(profile: Profile, options: XrayOptions): JSONObject {
         val out = JSONObject()
         out.put("tag", "proxy")
         val settings = JSONObject().apply {
@@ -231,29 +333,53 @@ object XrayConfig {
                 settings.put("method", profile.method.ifBlank { "aes-256-gcm" })
                 settings.put("password", profile.credential)
             }
+            Protocol.SOCKS, Protocol.HTTP -> {
+                out.put(
+                    "protocol",
+                    if (profile.protocol == Protocol.SOCKS) "socks" else "http"
+                )
+                if (profile.username.isNotBlank()) {
+                    settings.put("user", profile.username)
+                    settings.put("pass", profile.credential)
+                }
+            }
+        }
+        if (options.muxEnabled && profile.flow.isBlank() &&
+            (profile.protocol == Protocol.VLESS || profile.protocol == Protocol.VMESS)
+        ) {
+            settings.put("multiplex", JSONObject().apply {
+                put("enabled", true)
+                put("concurrency", 8)
+            })
         }
         out.put("settings", settings)
-        out.put("streamSettings", streamSettings(profile))
+        out.put("streamSettings", streamSettings(profile, options))
         return out
     }
 
-    private fun streamSettings(profile: Profile): JSONObject {
+    private fun streamSettings(
+        profile: Profile,
+        options: XrayOptions
+    ): JSONObject {
         val stream = JSONObject()
+        // SOCKS/HTTP proxies: plain tcp, no transport settings; TLS only
+        // when the profile explicitly says so.
+        if (profile.protocol == Protocol.SOCKS ||
+            profile.protocol == Protocol.HTTP
+        ) {
+            stream.put("network", "tcp")
+            if (profile.security == "tls") {
+                stream.put("security", "tls")
+                stream.put("tlsSettings", tlsSettings(profile, options))
+            } else {
+                stream.put("security", "none")
+            }
+            return stream
+        }
         stream.put("network", profile.network)
         stream.put("security", profile.security)
         when (profile.security) {
-            "tls" -> stream.put("tlsSettings", JSONObject().apply {
-                put("allowInsecure", profile.allowInsecure)
-                val serverName = profile.sni.ifBlank { profile.host }
-                if (serverName.isNotBlank()) put("serverName", serverName)
-                if (profile.fingerprint.isNotBlank()) put("fingerprint", profile.fingerprint)
-                if (profile.alpn.isNotBlank()) {
-                    put("alpn", JSONArray().apply {
-                        profile.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                            .forEach { put(it) }
-                    })
-                }
-            })
+            "tls" -> stream.put("tlsSettings", tlsSettings(profile, options))
             "reality" -> stream.put("realitySettings", JSONObject().apply {
                 put("show", false)
                 val serverName = profile.sni.ifBlank { profile.host }
@@ -326,5 +452,26 @@ object XrayConfig {
             }
         }
         return stream
+    }
+
+    private fun tlsSettings(
+        profile: Profile,
+        options: XrayOptions
+    ): JSONObject = JSONObject().apply {
+        // The settings override forces allowInsecure on for every TLS
+        // outbound; it never turns a profile's own flag off.
+        put(
+            "allowInsecure",
+            profile.allowInsecure || options.allowInsecureOverride
+        )
+        val serverName = profile.sni.ifBlank { profile.host }
+        if (serverName.isNotBlank()) put("serverName", serverName)
+        if (profile.fingerprint.isNotBlank()) put("fingerprint", profile.fingerprint)
+        if (profile.alpn.isNotBlank()) {
+            put("alpn", JSONArray().apply {
+                profile.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    .forEach { put(it) }
+            })
+        }
     }
 }

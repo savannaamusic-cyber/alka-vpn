@@ -160,7 +160,7 @@ fun AppSettingsScreen(
         NavCard(Icons.Filled.Dns, "مدیریت DNS", settings.dnsSummary(), onOpenDns)
         NavCard(
             Icons.Filled.Settings, "تنظیمات پیشرفته",
-            "MTU، تقسیم ترافیک، عیب‌یابی و گزارش‌ها", onOpenAdvanced
+            "Mux، مسیریابی، پورت‌ها، MTU، تقسیم ترافیک و عیب‌یابی", onOpenAdvanced
         )
         NavCard(
             Icons.Filled.Lock, "Kill Switch اندروید",

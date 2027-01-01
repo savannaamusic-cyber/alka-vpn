@@ -29,10 +29,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,7 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.dns.DnsValidation
@@ -86,6 +91,39 @@ fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange
     }
 }
 
+/** Multiline LTR domain list editor (one domain per line). */
+@Composable
+private fun RoutingDomainsField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    Column {
+        Text(
+            label,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth().height(104.dp),
+                placeholder = { Text("example.com\nexample.org") },
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    cursorColor = MaterialTheme.colorScheme.primary
+                )
+            )
+        }
+    }
+}
+
 @Composable
 private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable { onClick() }) {
@@ -117,6 +155,11 @@ fun AdvancedScreen(
     var tlsRunning by remember { mutableStateOf(false) }
     var mtuText by remember(settings.mtu) { mutableStateOf(settings.mtu.toString()) }
     var timeoutText by remember(settings.connectTimeoutSec) { mutableStateOf(settings.connectTimeoutSec.toString()) }
+    var socksPortText by remember { mutableStateOf(settings.socksPort.toString()) }
+    var httpPortText by remember { mutableStateOf(settings.httpPort.toString()) }
+    var directDomainsText by remember { mutableStateOf(settings.routingDirectDomains) }
+    var proxyDomainsText by remember { mutableStateOf(settings.routingProxyDomains) }
+    var blockDomainsText by remember { mutableStateOf(settings.routingBlockDomains) }
     val vpnPermissionGranted = remember { VpnService.prepare(context) == null }
 
     Column(
@@ -170,6 +213,165 @@ fun AdvancedScreen(
             "اتصال مجدد خودکار", "اتصال دوباره به‌صورت خودکار پس از قطع‌شدن شبکه",
             settings.autoReconnect
         ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
+
+        SectionTitle("هسته Xray و مسیریابی")
+        Text(
+            "این تنظیمات از اتصال بعدی روی کانفیگ V2Ray اعمال می‌شن.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        SettingSwitchRow(
+            "Mux (چندگانه‌سازی اتصال)",
+            "چند اتصال رو روی یک کانال Xray رد می‌کنه؛ روی بعضی سرورها پایداری " +
+                "بهتر می‌شه و روی بعضی‌ها بدتر. اگه مطمئن نیستی خاموش بذارش.",
+            settings.muxEnabled
+        ) { v -> vm.updateSettings { it.copy(muxEnabled = v) } }
+        SettingSwitchRow(
+            "Sniffing (تشخیص دامنه مقصد)",
+            "دامنه واقعی مقصد رو از ترافیک تشخیص می‌ده تا قانون‌های مسیریابی " +
+                "دامنه‌ای دقیق کار کنن؛ خاموش‌کردنش ممکنه اون قانون‌ها رو بی‌اثر کنه.",
+            settings.sniffingEnabled
+        ) { v -> vm.updateSettings { it.copy(sniffingEnabled = v) } }
+        SettingSwitchRow(
+            "دور زدن شبکه محلی (Bypass LAN)",
+            "ترافیک شبکه محلی (مثل 192.168.x.x) مستقیم و بیرون تونل می‌ره تا به " +
+                "روتر، پرینتر و دستگاه‌های خونه دسترسی داشته باشی.",
+            settings.bypassLan
+        ) { v -> vm.updateSettings { it.copy(bypassLan = v) } }
+        SettingSwitchRow(
+            "IPv6 داخل تونل",
+            "IPv6 رو هم از تونل رد می‌کنه؛ اگه شبکه یا سرور پشتیبانی نکنه، " +
+                "ممکنه بعضی سایت‌ها باز نشن.",
+            settings.ipv6Enabled
+        ) { v -> vm.updateSettings { it.copy(ipv6Enabled = v) } }
+        SettingSwitchRow(
+            "نادیده‌گرفتن خطای گواهی TLS (Allow Insecure)",
+            "برای همه کانفیگ‌ها خطای گواهی رو نادیده می‌گیره؛ ناامنه و فقط برای " +
+                "سرور خودت با گواهی self-signed مناسبه.",
+            settings.allowInsecureOverride
+        ) { v -> vm.updateSettings { it.copy(allowInsecureOverride = v) } }
+        SettingSwitchRow(
+            "به‌روزرسانی خودکار اشتراک‌ها",
+            "هر بار برنامه باز می‌شه، اشتراک‌ها یک‌بار در پس‌زمینه تازه می‌شن.",
+            settings.autoUpdateSubs
+        ) { v -> vm.updateSettings { it.copy(autoUpdateSubs = v) } }
+
+        SectionTitle("پورت‌های پروکسی محلی")
+        Text(
+            "برنامه‌های دیگه می‌تونن به پروکسی محلی روی 127.0.0.1 با این پورت‌ها " +
+                "وصل بشن. تغییر پورت از اتصال بعدی اعمال می‌شه.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(10.dp))
+        val socksPortValue = socksPortText.toIntOrNull()
+        val socksPortValid = socksPortValue != null && socksPortValue in 1024..65535 &&
+            socksPortValue != settings.httpPort
+        AlkaTextField(
+            value = socksPortText,
+            onValueChange = { v ->
+                socksPortText = v.filter { it.isDigit() }.take(5)
+                socksPortText.toIntOrNull()?.let { parsed ->
+                    if (parsed in 1024..65535 && parsed != settings.httpPort) {
+                        vm.updateSettings { it.copy(socksPort = parsed) }
+                    }
+                }
+            },
+            label = "پورت SOCKS (۱۰۲۴ تا ۶۵۵۳۵)",
+            isError = !socksPortValid,
+            supportingText = when {
+                socksPortValue == null || socksPortValue !in 1024..65535 ->
+                    "پورت باید عددی بین ۱۰۲۴ تا ۶۵۵۳۵ باشد"
+                socksPortValue == settings.httpPort ->
+                    "پورت SOCKS و HTTP نمی‌تونن یکی باشن"
+                else -> "پیش‌فرض: 10808"
+            }
+        )
+        Spacer(Modifier.height(10.dp))
+        val httpPortValue = httpPortText.toIntOrNull()
+        val httpPortValid = httpPortValue != null && httpPortValue in 1024..65535 &&
+            httpPortValue != settings.socksPort
+        AlkaTextField(
+            value = httpPortText,
+            onValueChange = { v ->
+                httpPortText = v.filter { it.isDigit() }.take(5)
+                httpPortText.toIntOrNull()?.let { parsed ->
+                    if (parsed in 1024..65535 && parsed != settings.socksPort) {
+                        vm.updateSettings { it.copy(httpPort = parsed) }
+                    }
+                }
+            },
+            label = "پورت HTTP (۱۰۲۴ تا ۶۵۵۳۵)",
+            isError = !httpPortValid,
+            supportingText = when {
+                httpPortValue == null || httpPortValue !in 1024..65535 ->
+                    "پورت باید عددی بین ۱۰۲۴ تا ۶۵۵۳۵ باشد"
+                httpPortValue == settings.socksPort ->
+                    "پورت HTTP و SOCKS نمی‌تونن یکی باشن"
+                else -> "پیش‌فرض: 10809"
+            }
+        )
+
+        SectionTitle("قانون‌های مسیریابی سفارشی")
+        Text(
+            "هر خط یک دامنه (مثل example.com)؛ زیردامنه‌هاش هم شامل می‌شن. " +
+                "از اتصال بعدی اعمال می‌شن.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(10.dp))
+        RoutingDomainsField(
+            label = "دامنه‌های مستقیم (بدون تونل)",
+            value = directDomainsText,
+            onValueChange = { directDomainsText = it }
+        )
+        Spacer(Modifier.height(10.dp))
+        RoutingDomainsField(
+            label = "دامنه‌های پروکسی (حتماً از تونل)",
+            value = proxyDomainsText,
+            onValueChange = { proxyDomainsText = it }
+        )
+        Spacer(Modifier.height(10.dp))
+        RoutingDomainsField(
+            label = "دامنه‌های مسدود (قطع کامل)",
+            value = blockDomainsText,
+            onValueChange = { blockDomainsText = it }
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
+                fun normalize(text: String): String? {
+                    val lines = text.lines().map { it.trim().lowercase() }
+                        .filter { it.isNotEmpty() }
+                    if (lines.any { line -> line.any { it.isWhitespace() } }) return null
+                    return lines.distinct().joinToString("\n")
+                }
+                val direct = normalize(directDomainsText)
+                val proxy = normalize(proxyDomainsText)
+                val block = normalize(blockDomainsText)
+                if (direct == null || proxy == null || block == null) {
+                    vm.showNotice("هر خط فقط یک دامنه بدون فاصله باشه؛ مثل example.com")
+                } else {
+                    directDomainsText = direct
+                    proxyDomainsText = proxy
+                    blockDomainsText = block
+                    vm.updateSettings {
+                        it.copy(
+                            routingDirectDomains = direct,
+                            routingProxyDomains = proxy,
+                            routingBlockDomains = block
+                        )
+                    }
+                    vm.showNotice("قانون‌های مسیریابی ذخیره شد ✅ از اتصال بعدی اعمال می‌شن.")
+                }
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) { Text("ذخیره قانون‌های مسیریابی", fontWeight = FontWeight.Bold) }
 
         SectionTitle("ابزارها")
         NavRow("تقسیم ترافیک", "انتخاب برنامه‌هایی که از تونل استفاده می‌کنند", onOpenSplit)

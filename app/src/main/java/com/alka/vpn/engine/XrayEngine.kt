@@ -7,6 +7,7 @@ import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileStore
 import com.alka.vpn.xray.XrayConfig
+import com.alka.vpn.xray.XrayOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +36,8 @@ import java.net.Socket
  * TUN and the core's sockets reach the server directly (no loop).
  *
  * Stack (same as v2rayNG): the TUN fd is handed straight to the core, whose
- * "tun" inbound terminates it; a local SOCKS inbound (127.0.0.1:10808) stays
+ * "tun" inbound terminates it; a local SOCKS inbound (127.0.0.1, port from
+ * settings, default 10808) stays
  * up for exit-location / speed-test / health checks. Connected is emitted
  * ONLY after the core is running AND a real request through the tunnel
  * (measureDelay) succeeds.
@@ -50,6 +52,14 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     @Volatile private var controller: CoreController? = null
     @Volatile private var envInitialized = false
     @Volatile private var tunFd: Int = -1
+
+    /**
+     * Options of the current/last connect attempt (from AppSettings). The
+     * health check, exit-location lookup and ping have no settings of their
+     * own, so they reuse these — in particular the real SOCKS inbound port
+     * instead of assuming the 10808 default.
+     */
+    @Volatile private var activeOptions: XrayOptions = XrayOptions()
 
     /**
      * Bumped on every connect/disconnect. A connect attempt whose
@@ -70,6 +80,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
             fail("کانفیگ V2Ray انتخاب نشده است.")
             return
         }
+        activeOptions = optionsFrom(settings)
         val gen = ++generation
         // Let the service stop this engine from the notification even
         // after the app/ViewModel is gone (VPN kept after close).
@@ -98,7 +109,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 )
                 LogStore.log("xray", "Connected via ${profile.name}, delay ${delayMs}ms")
                 notifyConnected(profile.name, null, null)
-                enrichExitLocation(profile.name, delayMs, since, gen)
+                enrichExitLocation(profile.name, delayMs, since, gen, settings.socksPort)
             }
         } catch (e: ConnectCancelled) {
             LogStore.log("xray", "Connect cancelled by user")
@@ -157,7 +168,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     /** Real per-server ping with a stripped config (v2rayNG speedtest style). */
     suspend fun measureProfileDelay(profile: Profile): Long = withContext(Dispatchers.IO) {
         ensureEnv()
-        val config = XrayConfig.buildForPing(profile)
+        val config = XrayConfig.buildForPing(profile, activeOptions)
         var lastError: Exception? = null
         for (url in DELAY_TEST_URLS) {
             try {
@@ -173,7 +184,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
 
     fun coreVersion(): String = runCatching { Libv2ray.checkVersionX() }.getOrDefault("")
 
-    val socksPort: Int get() = XrayConfig.SOCKS_PORT
+    val socksPort: Int get() = activeOptions.socksPort
 
     fun isCoreRunning(): Boolean = runCatching { controller?.isRunning == true }.getOrDefault(false)
 
@@ -182,7 +193,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         if (!isCoreRunning()) return false
         return withContext(Dispatchers.IO) {
             val socksOk = runCatching {
-                Socket().use { it.connect(InetSocketAddress("127.0.0.1", XrayConfig.SOCKS_PORT), 2_000) }
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", activeOptions.socksPort), 2_000) }
                 true
             }.getOrDefault(false)
             if (!socksOk) return@withContext false
@@ -236,7 +247,8 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         val core = Libv2ray.newCoreController(handler)
         controller = core
         val config = XrayConfig.build(
-            profile, settings.tunnelDnsServers(), mtu = settings.mtu, withTun = true
+            profile, settings.tunnelDnsServers(), mtu = settings.mtu,
+            withTun = true, options = activeOptions
         )
         try {
             core.startLoop(config, fd)
@@ -247,7 +259,10 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         while (!core.isRunning && System.currentTimeMillis() < coreDeadline) delay(200)
         if (!core.isRunning) throw IllegalStateException("هسته Xray شروع نشد")
         checkAttempt(gen, deadline)
-        waitForSocksPort(minOf(deadline, System.currentTimeMillis() + 5_000))
+        waitForSocksPort(
+            minOf(deadline, System.currentTimeMillis() + 5_000),
+            settings.socksPort
+        )
 
         // 3) Real verification through the tunnel (measureDelay throws on
         // failure in this libv2ray version — it does not return -1).
@@ -270,11 +285,11 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         )
     }
 
-    private suspend fun waitForSocksPort(deadline: Long) {
+    private suspend fun waitForSocksPort(deadline: Long, socksPort: Int) {
         while (System.currentTimeMillis() < deadline) {
             val open = runCatching {
                 Socket().use {
-                    it.connect(InetSocketAddress("127.0.0.1", XrayConfig.SOCKS_PORT), 1000)
+                    it.connect(InetSocketAddress("127.0.0.1", socksPort), 1000)
                 }
                 true
             }.getOrDefault(false)
@@ -299,9 +314,12 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     }
 
     /** Best-effort exit location through the tunnel; updates state + notification. */
-    private fun enrichExitLocation(profileName: String, delayMs: Long, since: Long, gen: Int) {
+    private fun enrichExitLocation(
+        profileName: String, delayMs: Long, since: Long, gen: Int,
+        socksPort: Int
+    ) {
         scope.launch {
-            val loc = ExitLocation.fetch(XrayConfig.SOCKS_PORT) ?: return@launch
+            val loc = ExitLocation.fetch(socksPort) ?: return@launch
             // Never resurrect the notification/service after a disconnect
             // that happened while the lookup was in flight.
             if (gen != generation) return@launch
@@ -360,6 +378,24 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
 
     private class ConnectCancelled : Exception("cancelled")
     private class ConnectTimeout : Exception("connect timed out")
+
+    /** AppSettings -> core options; domain lists split on line/comma. */
+    private fun optionsFrom(settings: AppSettings): XrayOptions {
+        fun domains(raw: String): List<String> =
+            raw.split('\n', ',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        return XrayOptions(
+            muxEnabled = settings.muxEnabled,
+            sniffingEnabled = settings.sniffingEnabled,
+            socksPort = settings.socksPort,
+            httpPort = settings.httpPort,
+            bypassLan = settings.bypassLan,
+            ipv6Enabled = settings.ipv6Enabled,
+            allowInsecureOverride = settings.allowInsecureOverride,
+            directDomains = domains(settings.routingDirectDomains),
+            proxyDomains = domains(settings.routingProxyDomains),
+            blockDomains = domains(settings.routingBlockDomains)
+        )
+    }
 
     companion object {
         val DELAY_TEST_URLS = listOf(
