@@ -190,7 +190,10 @@ jobs:
             echo "APK: $APK"
             case "$APK" in *unsigned*) echo "::error::APK is unsigned"; exit 1;; esac
             "$ZIPALIGN" -c -v 4 "$APK" > /dev/null
-            "$APKSIGNER" verify --verbose --print-certs "$APK"
+            "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/apksigner.txt
+            grep -qi "af1d3180d5063e78e0f1920e472cccb01cb08d60d723d5253f26394c72b74d31" /tmp/apksigner.txt
+            sha256sum "$APK"
+            stat -c "%s bytes" "$APK"
           done
 
       - name: Verify AAB signature (jarsigner)
