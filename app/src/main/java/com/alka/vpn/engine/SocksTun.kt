@@ -1,6 +1,7 @@
 package com.alka.vpn.engine
 
 import android.content.Context
+import android.os.ParcelFileDescriptor
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.settings.AppSettings
 import hev.htproxy.TProxyService
@@ -18,6 +19,7 @@ object SocksTun {
     const val MAPDNS_ADDRESS = "198.18.0.2"
 
     @Volatile private var running = false
+    @Volatile private var tunFd: Int = -1
 
     suspend fun start(context: Context, settings: AppSettings, socksPort: Int) {
         val appContext = context.applicationContext
@@ -37,26 +39,40 @@ object SocksTun {
         ) ?: throw IllegalStateException("ساخت رابط TUN ناموفق بود (مجوز VPN؟)")
         val fd = pfd.detachFd()
         svc.markTunDetached()
+        tunFd = fd
 
         val configFile = File(appContext.filesDir, "hev-socks5-tunnel.yml")
         configFile.writeText(hevConfig(settings.mtu, socksPort))
-        val started = TProxyService.TProxyStartService(configFile.absolutePath, fd)
-        if (!started) throw IllegalStateException("tun2socks شروع نشد")
-        val runDeadline = System.currentTimeMillis() + 5_000
-        while (!TProxyService.TProxyIsRunning() && System.currentTimeMillis() < runDeadline) {
-            delay(200)
-        }
-        if (!TProxyService.TProxyIsRunning()) {
-            throw IllegalStateException("tun2socks در حال اجرا نیست")
+        try {
+            val started = TProxyService.TProxyStartService(configFile.absolutePath, fd)
+            if (!started) throw IllegalStateException("tun2socks شروع نشد")
+            val runDeadline = System.currentTimeMillis() + 5_000
+            while (!TProxyService.TProxyIsRunning() && System.currentTimeMillis() < runDeadline) {
+                delay(200)
+            }
+            if (!TProxyService.TProxyIsRunning()) {
+                throw IllegalStateException("tun2socks در حال اجرا نیست")
+            }
+        } catch (e: Exception) {
+            // Never strand an open TUN fd on a failed start.
+            stop(appContext)
+            throw e
         }
         running = true
         LogStore.log("tun", "TUN + tun2socks running (socks :$socksPort, MTU ${settings.mtu})")
     }
 
     fun stop(context: Context) {
-        if (running) {
-            runCatching { TProxyService.TProxyStopService() }
-            running = false
+        runCatching { TProxyService.TProxyStopService() }
+        running = false
+        // Close the detached TUN fd ourselves: TProxyStopService does not
+        // reliably release it, and an open TUN keeps the VPN interface
+        // alive on the phone after disconnect.
+        val fd = tunFd
+        tunFd = -1
+        if (fd >= 0) {
+            runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+                .onFailure { LogStore.log("tun", "TUN fd close failed: ${it.message}") }
         }
         runCatching { AlkaVpnService.stop(context.applicationContext) }
     }

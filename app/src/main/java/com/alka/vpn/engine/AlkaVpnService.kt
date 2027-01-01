@@ -43,14 +43,20 @@ class AlkaVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                closeTunnel()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
+            ACTION_STOP -> stopNow()
             ACTION_DISCONNECT -> {
                 LogStore.log("service", "Disconnect requested from notification")
-                onDisconnectRequest?.invoke()
+                // If no ViewModel is alive to tear the engine down (app was
+                // closed while the VPN stayed up), stop the tunnel here:
+                // a manual disconnect must always win.
+                val handled = runCatching { onDisconnectRequest?.invoke() ?: false }
+                    .getOrDefault(false)
+                if (!handled) {
+                    // No live ViewModel: tear the engine core down via the
+                    // hook it registered on connect, then stop the service.
+                    runCatching { engineTeardown?.invoke() }
+                    stopNow()
+                }
             }
             ACTION_UPDATE -> {
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "ALKANG"
@@ -58,9 +64,22 @@ class AlkaVpnService : VpnService() {
                 val connected = intent.getBooleanExtra(EXTRA_CONNECTED, false)
                 startForegroundWith(title, text, connected)
             }
-            else -> startForegroundWith("ALKANG", "در حال اتصال…", connected = false)
+            ACTION_START -> startForegroundWith("ALKANG", "در حال اتصال…", connected = false)
+            // Null/unknown intent = system restart after process death.
+            // Never resurrect a tunnel the user may have disconnected.
+            else -> stopSelf()
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    /** Explicit manual stop: close TUN, drop notification, stop service. */
+    fun stopNow() {
+        closeTunnel()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        runCatching {
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+        }
+        stopSelf()
     }
 
     private fun startForegroundWith(title: String, text: String, connected: Boolean) {
@@ -144,17 +163,20 @@ class AlkaVpnService : VpnService() {
             .getBoolean("keepVpnAfterClose", true)
         LogStore.log("service", "Task removed; keepVpnAfterClose=$keep")
         if (!keep) {
-            onDisconnectRequest?.invoke()
+            val handled = runCatching { onDisconnectRequest?.invoke() ?: false }
+                .getOrDefault(false)
+            if (!handled) {
+                runCatching { engineTeardown?.invoke() }
+                stopNow()
+            }
         }
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onRevoke() {
         LogStore.log("service", "VPN permission revoked by system")
-        onDisconnectRequest?.invoke()
-        closeTunnel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        runCatching { onDisconnectRequest?.invoke() }
+        stopNow()
         super.onRevoke()
     }
 
@@ -170,9 +192,21 @@ class AlkaVpnService : VpnService() {
         var instance: AlkaVpnService? = null
             private set
 
-        /** Set by the ViewModel; invoked by the notification «قطع اتصال» action. */
+        /**
+         * Set by the ViewModel; invoked by the notification «قطع اتصال»
+         * action. Returns true when it took over the teardown; false/null
+         * makes the service stop the tunnel itself.
+         */
         @Volatile
-        var onDisconnectRequest: (() -> Unit)? = null
+        var onDisconnectRequest: (() -> Boolean)? = null
+
+        /**
+         * Registered by whichever engine connected last; lets the service
+         * stop the core/TUN from the notification even after the app (and
+         * its ViewModel) was closed while the VPN stayed up.
+         */
+        @Volatile
+        var engineTeardown: (() -> Unit)? = null
 
         private const val CHANNEL_ID = "alka_vpn"
         private const val NOTIFICATION_ID = 1001
@@ -193,9 +227,17 @@ class AlkaVpnService : VpnService() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, AlkaVpnService::class.java).setAction(ACTION_STOP)
-            runCatching { context.startService(intent) }
-            // Also clear any posted notification immediately.
+            // Stop the live instance directly: startService() from the
+            // background throws IllegalStateException on modern Android,
+            // which silently swallowed ACTION_STOP and left the VPN up.
+            val svc = instance
+            if (svc != null) {
+                svc.stopNow()
+            } else {
+                val intent = Intent(context, AlkaVpnService::class.java)
+                    .setAction(ACTION_STOP)
+                runCatching { context.startService(intent) }
+            }
             runCatching {
                 context.getSystemService(NotificationManager::class.java)
                     ?.cancel(NOTIFICATION_ID)

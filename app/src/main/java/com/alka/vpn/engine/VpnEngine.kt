@@ -28,6 +28,20 @@ sealed interface EngineState {
     data class Error(val reason: String) : EngineState
 }
 
+/**
+ * Auto-reconnect gate. A manual disconnect (wantConnected=false) always
+ * wins: the watchdog must never bring the tunnel back after the user
+ * pressed disconnect, whatever the health checks say.
+ */
+object ReconnectPolicy {
+    fun shouldReconnect(
+        wantConnected: Boolean,
+        autoReconnect: Boolean,
+        attempt: Int,
+        maxAttempts: Int
+    ): Boolean = wantConnected && autoReconnect && attempt < maxAttempts
+}
+
 interface VpnEngine {
     val state: StateFlow<EngineState>
     /** True when the engine has everything it needs to attempt a tunnel. */

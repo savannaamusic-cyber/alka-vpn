@@ -51,6 +51,9 @@ class TorEngine(context: Context) : VpnEngine {
     override suspend fun connect(settings: AppSettings) {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
         val gen = ++generation
+        // Let the service stop this engine from the notification even
+        // after the app/ViewModel is gone (VPN kept after close).
+        AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         // Hard deadline: a Tor attempt never runs longer than 90s total.
         val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         _state.value = EngineState.Connecting
@@ -79,7 +82,7 @@ class TorEngine(context: Context) : VpnEngine {
                 )
                 LogStore.log("tor", "Connected via Tor, exit ${exit.ip}")
                 notifyConnected(null, exit.ip)
-                enrichExitLocation(exit, since)
+                enrichExitLocation(exit, since, gen)
             }
         } catch (e: ConnectCancelled) {
             LogStore.log("tor", "Connect cancelled by user")
@@ -109,7 +112,8 @@ class TorEngine(context: Context) : VpnEngine {
 
     /** Disconnect — also cancels an in-progress connect attempt. */
     override suspend fun disconnect() {
-        if (_state.value is EngineState.Disconnected) return
+        // No early return: always tear down Arti/tun2socks/TUN even if the
+        // UI state already says Disconnected (desync must not strand a VPN).
         generation++
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
@@ -140,9 +144,10 @@ class TorEngine(context: Context) : VpnEngine {
      * Best-effort exit location through Tor; updates the Connected state in
      * place (only if this same connection is still up).
      */
-    private fun enrichExitLocation(exit: ExitInfo, since: Long) {
+    private fun enrichExitLocation(exit: ExitInfo, since: Long, gen: Int) {
         scope.launch {
             val loc = ExitLocation.fetch(SOCKS_PORT) ?: return@launch
+            if (gen != generation) return@launch
             val current = _state.value as? EngineState.Connected ?: return@launch
             if (current.sinceEpochMs != since) return@launch
             _state.value = current.copy(
@@ -259,10 +264,9 @@ class TorEngine(context: Context) : VpnEngine {
     }
 
     private fun teardown() {
-        if (tunRunning) {
-            SocksTun.stop(appContext)
-            tunRunning = false
-        }
+        // Always stop tun2socks + TUN, even if startTun failed halfway.
+        SocksTun.stop(appContext)
+        tunRunning = false
         runCatching { arti?.stop() }
         arti = null
     }

@@ -2,6 +2,7 @@ package com.alka.vpn
 
 import com.alka.vpn.dns.DnsValidation
 import com.alka.vpn.engine.ExitLocation
+import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.DnsMode
@@ -478,5 +479,24 @@ class AlkaUnitTest {
         )
         assertEquals(setOf("new-a"), carried.keys)
         assertEquals(100L, carried["new-a"]?.realMs)
+    }
+
+    @Test
+    fun reconnectPolicy_manualDisconnectAlwaysWins() {
+        // After a manual disconnect the watchdog must never reconnect.
+        assertFalse(ReconnectPolicy.shouldReconnect(
+            wantConnected = false, autoReconnect = true, attempt = 0, maxAttempts = 3))
+        assertFalse(ReconnectPolicy.shouldReconnect(
+            wantConnected = false, autoReconnect = true, attempt = 2, maxAttempts = 3))
+        // Normal bounded auto-reconnect still works while user wants it.
+        assertTrue(ReconnectPolicy.shouldReconnect(
+            wantConnected = true, autoReconnect = true, attempt = 0, maxAttempts = 3))
+        assertTrue(ReconnectPolicy.shouldReconnect(
+            wantConnected = true, autoReconnect = true, attempt = 2, maxAttempts = 3))
+        // Attempt cap and the auto-reconnect setting are respected.
+        assertFalse(ReconnectPolicy.shouldReconnect(
+            wantConnected = true, autoReconnect = true, attempt = 3, maxAttempts = 3))
+        assertFalse(ReconnectPolicy.shouldReconnect(
+            wantConnected = true, autoReconnect = false, attempt = 0, maxAttempts = 3))
     }
 }

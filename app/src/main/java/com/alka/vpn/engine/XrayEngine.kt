@@ -1,6 +1,7 @@
 package com.alka.vpn.engine
 
 import android.content.Context
+import android.os.ParcelFileDescriptor
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.xray.Profile
@@ -70,6 +71,9 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
             return
         }
         val gen = ++generation
+        // Let the service stop this engine from the notification even
+        // after the app/ViewModel is gone (VPN kept after close).
+        AlkaVpnService.engineTeardown = { scope.launch { disconnect() } }
         // Hard deadline: a V2Ray attempt never runs longer than ~25s.
         val timeoutSec = settings.connectTimeoutSec.coerceIn(10, 25)
         val deadline = System.currentTimeMillis() + timeoutSec * 1000L
@@ -94,7 +98,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 )
                 LogStore.log("xray", "Connected via ${profile.name}, delay ${delayMs}ms")
                 notifyConnected(profile.name, null, null)
-                enrichExitLocation(profile.name, delayMs, since)
+                enrichExitLocation(profile.name, delayMs, since, gen)
             }
         } catch (e: ConnectCancelled) {
             LogStore.log("xray", "Connect cancelled by user")
@@ -137,7 +141,9 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
      * and the core/service are torn down immediately.
      */
     override suspend fun disconnect() {
-        if (_state.value is EngineState.Disconnected) return
+        // No early return: even if the UI state already says Disconnected,
+        // a live core/TUN must still be torn down (state can desync after
+        // errors or when the app was closed while connected).
         generation++
         val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
@@ -293,9 +299,12 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     }
 
     /** Best-effort exit location through the tunnel; updates state + notification. */
-    private fun enrichExitLocation(profileName: String, delayMs: Long, since: Long) {
+    private fun enrichExitLocation(profileName: String, delayMs: Long, since: Long, gen: Int) {
         scope.launch {
             val loc = ExitLocation.fetch(XrayConfig.SOCKS_PORT) ?: return@launch
+            // Never resurrect the notification/service after a disconnect
+            // that happened while the lookup was in flight.
+            if (gen != generation) return@launch
             val current = _state.value as? EngineState.Connected ?: return@launch
             if (current.sinceEpochMs != since) return@launch
             _state.value = current.copy(
@@ -327,8 +336,17 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     private fun stopCore() {
         runCatching { controller?.stopLoop() }
         controller = null
-        // The detached TUN fd is owned by the core; stopLoop releases it.
+        // Close the detached TUN fd ourselves. stopLoop does NOT reliably
+        // release it, and an open TUN fd keeps the VPN interface (and the
+        // status-bar VPN icon) alive after disconnect — traffic then
+        // blackholes into a dead tunnel. Closing after stopLoop is the
+        // v2rayNG order.
+        val fd = tunFd
         tunFd = -1
+        if (fd >= 0) {
+            runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+                .onFailure { LogStore.log("xray", "TUN fd close failed: ${it.message}") }
+        }
     }
 
     private fun teardown() {

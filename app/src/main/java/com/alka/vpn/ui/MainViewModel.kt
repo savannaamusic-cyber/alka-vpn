@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.engine.AlkaVpnService
 import com.alka.vpn.engine.EngineState
+import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.SpeedTest
 import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.engine.TorEngine
@@ -130,7 +131,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 3.2.1 started")
+        LogStore.log("app", "ALKANG 3.2.2 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -142,14 +143,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // Notification «قطع اتصال» action + system revoke land here.
+        // Always handle it (return true): manual disconnect wins even if
+        // UI state desynced from a still-live tunnel.
         AlkaVpnService.onDisconnectRequest = {
-            if (wantConnected || _engineState.value is EngineState.Connected ||
-                _engineState.value is EngineState.Connecting
-            ) {
-                wantConnected = false
-                reconnectJob?.cancel()
-                viewModelScope.launch { engine.disconnect() }
-            }
+            manualDisconnect()
+            true
         }
         // Effective engine follows settings + selected profile.
         viewModelScope.launch {
@@ -309,8 +307,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (delayMs > 0) delay(delayMs)
             var backoff = 2_000L
             var attempt = 0
-            while (wantConnected && settings.value.autoReconnect &&
-                attempt < MAX_RECONNECT_ATTEMPTS
+            while (ReconnectPolicy.shouldReconnect(
+                    wantConnected, settings.value.autoReconnect,
+                    attempt, MAX_RECONNECT_ATTEMPTS
+                )
             ) {
                 attempt++
                 LogStore.log("watchdog", "Reconnect attempt $attempt/$MAX_RECONNECT_ATTEMPTS")
@@ -349,21 +349,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Explicit manual disconnect (home button, notification action,
+     * configs status bar): kills watchdog + reconnect first so nothing
+     * brings the tunnel back, then disconnects BOTH engines so a desynced
+     * effective-engine can never strand a live tunnel on the phone.
+     */
+    private fun manualDisconnect() {
+        wantConnected = false
+        reconnectJob?.cancel()
+        reconnectJob = null
+        stopWatchdog()
+        viewModelScope.launch {
+            runCatching { xrayEngine.disconnect() }
+            runCatching { torEngine.disconnect() }
+            _engineState.value = EngineState.Disconnected
+        }
+    }
+
     fun onConnectTap() {
         when (engineState.value) {
-            is EngineState.Connected -> {
-                wantConnected = false
-                reconnectJob?.cancel()
-                viewModelScope.launch { engine.disconnect() }
-            }
+            is EngineState.Connected -> manualDisconnect()
             // Tapping while connecting cancels the attempt for real.
             EngineState.Connecting -> {
-                wantConnected = false
-                reconnectJob?.cancel()
                 LogStore.log("app", "User cancelled connect attempt")
-                viewModelScope.launch { engine.disconnect() }
+                manualDisconnect()
             }
-            EngineState.Disconnecting -> Unit
+            EngineState.Disconnecting -> manualDisconnect()
             else -> {
                 wantConnected = true
                 _speedMbps.value = null
