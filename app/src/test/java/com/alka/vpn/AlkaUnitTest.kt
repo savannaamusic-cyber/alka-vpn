@@ -9,6 +9,7 @@ import com.alka.vpn.settings.EffectiveEngine
 import com.alka.vpn.settings.EngineMode
 import com.alka.vpn.settings.EngineResolver
 import com.alka.vpn.xray.LinkParser
+import com.alka.vpn.xray.PingResults
 import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileTools
 import com.alka.vpn.xray.Protocol
@@ -420,5 +421,62 @@ class AlkaUnitTest {
     @Test
     fun settingsDefault_keepVpnAfterClose() {
         assertTrue(AppSettings().keepVpnAfterClose)
+    }
+
+    // --- 3.2.1 persisted ping results ----------------------------------------
+
+    @Test
+    fun pingResults_encodeDecodeRoundTrip() {
+        val a = profile("a", "One")
+        var results = PingResults.withReal(emptyMap(), a, 123L, 1_000L)
+        results = PingResults.withTcp(results, a, 45L, 2_000L)
+        val restored = PingResults.decode(PingResults.encode(results))
+        assertEquals(results, restored)
+        assertEquals(123L, restored["a"]?.realMs)
+        assertEquals(1_000L, restored["a"]?.realAt)
+        assertEquals(45L, restored["a"]?.tcpMs)
+        assertEquals(2_000L, restored["a"]?.tcpAt)
+        // Failed results (-1) persist too; garbage decodes to empty.
+        val failed = PingResults.withReal(emptyMap(), a, -1L, 3_000L)
+        assertEquals(-1L, PingResults.decode(PingResults.encode(failed))["a"]?.realMs)
+        assertTrue(PingResults.decode("not json").isEmpty())
+        assertTrue(PingResults.decode(null).isEmpty())
+    }
+
+    @Test
+    fun pingResults_pruneDropsDeletedAndEditedKeepsRenamed() {
+        val a = profile("a", "One")
+        val b = profile("b", "Two", address = "nl.example.com")
+        var results = PingResults.withReal(emptyMap(), a, 100L, 1L)
+        results = PingResults.withReal(results, b, 200L, 1L)
+        // Deleted profile: ping goes with it.
+        assertEquals(setOf("a"), PingResults.prune(results, listOf(a)).keys)
+        // Rename only: ping stays valid.
+        assertEquals(
+            setOf("a", "b"),
+            PingResults.prune(results, listOf(a.copy(name = "Renamed"), b)).keys
+        )
+        // Edited connection field: stale ping is dropped.
+        assertEquals(
+            setOf("b"),
+            PingResults.prune(results, listOf(a.copy(port = 8443), b)).keys
+        )
+    }
+
+    @Test
+    fun pingResults_subscriptionRefreshCarriesIdenticalOnly() {
+        val oldA = profile("old-a", "One", sub = "sub1")
+        val oldB = profile("old-b", "Two", address = "nl.example.com", sub = "sub1")
+        var results = PingResults.withReal(emptyMap(), oldA, 100L, 1L)
+        results = PingResults.withTcp(results, oldB, 50L, 1L)
+        // Refresh: A identical under a fresh id, B changed port, C is new.
+        val newA = profile("new-a", "One (updated name)", sub = "sub1")
+        val newB = profile("new-b", "Two", address = "nl.example.com", port = 8443, sub = "sub1")
+        val newC = profile("new-c", "Three", address = "tr.example.com", sub = "sub1")
+        val carried = PingResults.carryOver(
+            results, listOf(oldA, oldB), listOf(newA, newB, newC)
+        )
+        assertEquals(setOf("new-a"), carried.keys)
+        assertEquals(100L, carried["new-a"]?.realMs)
     }
 }

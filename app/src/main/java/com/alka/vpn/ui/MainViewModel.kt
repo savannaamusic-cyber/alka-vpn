@@ -92,14 +92,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _upSpeed = MutableStateFlow<Long?>(null)
     val upSpeed: StateFlow<Long?> = _upSpeed.asStateFlow()
 
-    /** Real measured delay per profile id (ms); -1 = failed. */
-    private val _pingResults = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /**
+     * Real measured delay per profile id (ms); -1 = failed. Persisted in
+     * [ProfileStore], so results survive restarts, page/group switches
+     * and sorting; this flow just mirrors the stored entries.
+     */
+    private val _pingResults = MutableStateFlow<Map<String, Long>>(
+        profileStore.pingResults.value.mapNotNull { (id, e) ->
+            e.realMs?.let { id to it }
+        }.toMap()
+    )
     val pingResults: StateFlow<Map<String, Long>> = _pingResults.asStateFlow()
     private val _pinging = MutableStateFlow<Set<String>>(emptySet())
     val pinging: StateFlow<Set<String>> = _pinging.asStateFlow()
 
-    /** TCPing results per profile id (ms); -1 = port did not answer. */
-    private val _tcpPingResults = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** TCPing results per profile id (ms); -1 = port did not answer. Persisted like [pingResults]. */
+    private val _tcpPingResults = MutableStateFlow<Map<String, Long>>(
+        profileStore.pingResults.value.mapNotNull { (id, e) ->
+            e.tcpMs?.let { id to it }
+        }.toMap()
+    )
     val tcpPingResults: StateFlow<Map<String, Long>> = _tcpPingResults.asStateFlow()
     private val _tcpPinging = MutableStateFlow<Set<String>>(emptySet())
     val tcpPinging: StateFlow<Set<String>> = _tcpPinging.asStateFlow()
@@ -118,7 +130,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 3.2 started")
+        LogStore.log("app", "ALKANG 3.2.1 started")
+        viewModelScope.launch {
+            profileStore.pingResults.collect { entries ->
+                _pingResults.value = entries.mapNotNull { (id, e) ->
+                    e.realMs?.let { id to it }
+                }.toMap()
+                _tcpPingResults.value = entries.mapNotNull { (id, e) ->
+                    e.tcpMs?.let { id to it }
+                }.toMap()
+            }
+        }
         // Notification «قطع اتصال» action + system revoke land here.
         AlkaVpnService.onDisconnectRequest = {
             if (wantConnected || _engineState.value is EngineState.Connected ||
@@ -408,13 +430,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteProfile(id: String) {
         profileStore.delete(id)
-        _pingResults.value = _pingResults.value - id
         refreshEffectiveEngine()
     }
 
     fun deleteAllProfiles() {
         profileStore.deleteAll()
-        _pingResults.value = emptyMap()
         refreshEffectiveEngine()
         _notice.value = "همه کانفیگ‌ها حذف شدن؛ موتور خودکار روی Tor رفت."
     }
@@ -426,7 +446,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val result = pingSemaphore.withPermit {
                 runCatching { xrayEngine.measureProfileDelay(profile) }.getOrDefault(-1L)
             }
-            _pingResults.value = _pingResults.value + (profile.id to result)
+            profileStore.recordRealPing(profile, result)
             _pinging.value = _pinging.value - profile.id
             LogStore.log("xray", "Ping ${profile.name}: ${if (result >= 0) "${result}ms" else "failed"}")
         }
@@ -446,7 +466,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val result = pingSemaphore.withPermit {
                 TcpPing.measure(profile.address, profile.port)
             }
-            _tcpPingResults.value = _tcpPingResults.value + (profile.id to result)
+            profileStore.recordTcpPing(profile, result)
             _tcpPinging.value = _tcpPinging.value - profile.id
             LogStore.log(
                 "xray",
@@ -462,8 +482,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteGroup(group: String) {
         val ids = ProfileTools.filterGroup(profiles.value, group).map { it.id }.toSet()
         profileStore.deleteMany(ids)
-        _pingResults.value = _pingResults.value - ids
-        _tcpPingResults.value = _tcpPingResults.value - ids
         refreshEffectiveEngine()
         _notice.value = "${ids.size} کانفیگ حذف شد."
     }
@@ -478,8 +496,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         profileStore.deleteMany(ids)
-        _pingResults.value = _pingResults.value - ids
-        _tcpPingResults.value = _tcpPingResults.value - ids
         refreshEffectiveEngine()
         _notice.value = "${ids.size} کانفیگ تکراری حذف شد ✅"
     }
@@ -505,7 +521,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             runCatching { xrayEngine.measureProfileDelay(profile) }
                                 .getOrDefault(-1L)
                         }
-                        _pingResults.value = _pingResults.value + (profile.id to result)
+                        profileStore.recordRealPing(profile, result)
                         _pinging.value = _pinging.value - profile.id
                         if (result < 0) profile else null
                     }
@@ -518,8 +534,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteProfiles(ids: Set<String>) {
         profileStore.deleteMany(ids)
-        _pingResults.value = _pingResults.value - ids
-        _tcpPingResults.value = _tcpPingResults.value - ids
         refreshEffectiveEngine()
         _notice.value = "${ids.size} کانفیگ حذف شد ✅"
     }
