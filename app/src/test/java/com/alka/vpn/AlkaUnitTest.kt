@@ -209,6 +209,54 @@ class AlkaUnitTest {
     }
 
     @Test
+    fun xrayConfig_flatOutboundSettings_allProtocols() {
+        // Xray-core >= v26.12.22 removed settings.vnext / settings.servers;
+        // the core refuses to start with them (seen on device with a
+        // Shadowsocks server). All four protocols must be flat.
+        val links = listOf(
+            "vless://11111111-2222-3333-4444-555555555555@de.example.com:443" +
+                "?security=reality&pbk=KEY&sid=ab&sni=www.microsoft.com&flow=xtls-rprx-vision#VL",
+            "vmess://11111111-2222-3333-4444-555555555555@vm.example.com:443" +
+                "?type=ws&security=tls&host=cdn.example.com&path=%2Fws#VM",
+            "trojan://secret@tr.example.com:8443?sni=tr.example.com#TR",
+            "ss://YWVzLTI1Ni1nY206bXktcGFzc3dvcmQ@ss.example.com:8388#SS"
+        )
+        for (link in links) {
+            val p = LinkParser.parse(link)!!
+            for (config in listOf(
+                XrayConfig.build(p, listOf("1.1.1.1")),
+                XrayConfig.buildForPing(p)
+            )) {
+                assertFalse(config, config.contains("\"vnext\""))
+                assertFalse(config, config.contains("\"mux\""))
+                // Flat: address/port/level directly inside outbound settings,
+                // no nested servers/users arrays. (dns.servers is unrelated.)
+                val outbound = org.json.JSONObject(config)
+                    .getJSONArray("outbounds").getJSONObject(0)
+                val settings = outbound.getJSONObject("settings")
+                assertFalse(settings.has("servers"))
+                assertFalse(settings.has("users"))
+                assertEquals(p.address, settings.getString("address"))
+                assertEquals(p.port, settings.getInt("port"))
+                assertEquals(8, settings.getInt("level"))
+            }
+        }
+        // Protocol-specific flat fields.
+        val vless = XrayConfig.build(LinkParser.parse(links[0])!!, listOf("1.1.1.1"))
+        assertTrue(vless.contains("\"id\":\"11111111-2222-3333-4444-555555555555\""))
+        assertTrue(vless.contains("\"encryption\":\"none\""))
+        assertTrue(vless.contains("\"flow\":\"xtls-rprx-vision\""))
+        val vmess = XrayConfig.build(LinkParser.parse(links[1])!!, listOf("1.1.1.1"))
+        assertTrue(vmess.contains("\"security\":\"auto\""))
+        assertFalse(vmess.contains("alterId"))
+        val trojan = XrayConfig.build(LinkParser.parse(links[2])!!, listOf("1.1.1.1"))
+        assertTrue(trojan.contains("\"password\":\"secret\""))
+        val ss = XrayConfig.build(LinkParser.parse(links[3])!!, listOf("1.1.1.1"))
+        assertTrue(ss.contains("\"method\":\"aes-256-gcm\""))
+        assertTrue(ss.contains("\"password\":\"my-password\""))
+    }
+
+    @Test
     fun parser_vmessUriStyle() {
         val p = LinkParser.parse(
             "vmess://11111111-2222-3333-4444-555555555555@vm.example.com:443" +

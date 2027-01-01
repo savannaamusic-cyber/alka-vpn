@@ -6,18 +6,10 @@ import android.net.VpnService
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -109,7 +101,10 @@ private fun AlkaAppContent(vm: MainViewModel) {
 
     fun requestConnect() {
         buzz()
-        if (vm.engineState.value is EngineState.Connected) {
+        if (vm.engineState.value is EngineState.Connected ||
+            vm.engineState.value is EngineState.Connecting
+        ) {
+            // Disconnect, or cancel the in-progress attempt.
             vm.onConnectTap()
             return
         }
@@ -132,6 +127,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.systemBars,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 val itemColors = NavigationBarItemDefaults.colors(
@@ -170,41 +166,33 @@ private fun AlkaAppContent(vm: MainViewModel) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            AnimatedContent(
-                targetState = destination,
-                transitionSpec = {
-                    (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 8 })
-                        .togetherWith(fadeOut(tween(200)) + slideOutHorizontally(tween(200)) { -it / 8 })
-                },
-                label = "destination"
-            ) { dest ->
-                when (dest) {
-                    Destination.HOME -> HomeScreen(
-                        vm = vm,
-                        onConnectTap = { requestConnect() },
-                        onOpenConfigs = { destination = Destination.CONFIGS }
-                    )
-                    Destination.CONFIGS -> ConfigsScreen(vm)
-                    Destination.SETTINGS -> AppSettingsScreen(
-                        vm = vm,
-                        onOpenDns = { destination = Destination.DNS },
-                        onOpenAdvanced = { destination = Destination.ADVANCED },
-                        onOpenAbout = { destination = Destination.ABOUT }
-                    )
-                    Destination.DNS -> DnsScreen(vm) { destination = Destination.SETTINGS }
-                    Destination.ADVANCED -> AdvancedScreen(
-                        vm = vm,
-                        onBack = { destination = Destination.SETTINGS },
-                        onOpenSplit = { destination = Destination.SPLIT },
-                        onOpenDiagnostics = { destination = Destination.DIAGNOSTICS },
-                        onOpenLogs = { destination = Destination.LOGS },
-                        onRequestVpnPermission = { requestPermissionOnly() }
-                    )
-                    Destination.SPLIT -> SplitTunnelingScreen(vm) { destination = Destination.ADVANCED }
-                    Destination.DIAGNOSTICS -> DiagnosticsScreen(vm) { destination = Destination.ADVANCED }
-                    Destination.LOGS -> LogsScreen(vm) { destination = Destination.ADVANCED }
-                    Destination.ABOUT -> AboutScreen(vm) { destination = Destination.SETTINGS }
-                }
+            // No page animation by request; screens swap instantly.
+            when (destination) {
+                Destination.HOME -> HomeScreen(
+                    vm = vm,
+                    onConnectTap = { requestConnect() },
+                    onOpenConfigs = { destination = Destination.CONFIGS }
+                )
+                Destination.CONFIGS -> ConfigsScreen(vm)
+                Destination.SETTINGS -> AppSettingsScreen(
+                    vm = vm,
+                    onOpenDns = { destination = Destination.DNS },
+                    onOpenAdvanced = { destination = Destination.ADVANCED },
+                    onOpenAbout = { destination = Destination.ABOUT }
+                )
+                Destination.DNS -> DnsScreen(vm) { destination = Destination.SETTINGS }
+                Destination.ADVANCED -> AdvancedScreen(
+                    vm = vm,
+                    onBack = { destination = Destination.SETTINGS },
+                    onOpenSplit = { destination = Destination.SPLIT },
+                    onOpenDiagnostics = { destination = Destination.DIAGNOSTICS },
+                    onOpenLogs = { destination = Destination.LOGS },
+                    onRequestVpnPermission = { requestPermissionOnly() }
+                )
+                Destination.SPLIT -> SplitTunnelingScreen(vm) { destination = Destination.ADVANCED }
+                Destination.DIAGNOSTICS -> DiagnosticsScreen(vm) { destination = Destination.ADVANCED }
+                Destination.LOGS -> LogsScreen(vm) { destination = Destination.ADVANCED }
+                Destination.ABOUT -> AboutScreen(vm) { destination = Destination.SETTINGS }
             }
         }
     }
@@ -215,19 +203,11 @@ private fun AlkaAppContent(vm: MainViewModel) {
             shape = RoundedCornerShape(24.dp),
             title = { Text("اتصال ممکن نشد", fontWeight = FontWeight.Bold) },
             text = {
-                Column {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "ALKANG هیچ‌وقت بدون تونل واقعی «متصل» نشون نمی‌ده.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             },
             confirmButton = {
                 Button(

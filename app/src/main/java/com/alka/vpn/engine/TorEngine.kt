@@ -43,23 +43,30 @@ class TorEngine(context: Context) : VpnEngine {
     @Volatile private var arti: ArtiProxy? = null
     @Volatile private var tunRunning = false
 
+    /** Bumped on connect/disconnect; stale attempts abort silently. */
+    @Volatile private var generation = 0
+
     override fun isConfigured(): Boolean = true // Tor is a free, open network.
 
     override suspend fun connect(settings: AppSettings) {
         if (_state.value is EngineState.Connecting || _state.value is EngineState.Connected) return
+        val gen = ++generation
+        // Hard deadline: a Tor attempt never runs longer than 90s total.
+        val deadline = System.currentTimeMillis() + CONNECT_TIMEOUT_MS
         _state.value = EngineState.Connecting
-        LogStore.log("tor", "Connect requested (Tor engine)")
+        LogStore.log("tor", "Connect requested (Tor engine), timeout 90s")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
             "Tor (رایگان) — اتصال اول ممکنه یک دقیقه طول بکشه", connected = false
         )
-        val timeoutSec = maxOf(settings.connectTimeoutSec, 90)
         try {
             withContext(Dispatchers.IO) {
                 startArti()
-                waitForSocksPort(timeoutSec)
-                val exit = waitForTorBootstrap(timeoutSec)
+                waitForSocksPort(deadline, gen)
+                val exit = waitForTorBootstrap(deadline, gen)
+                checkAttempt(gen, deadline)
                 startTun(settings)
+                if (gen != generation) throw ConnectCancelled()
                 val since = System.currentTimeMillis()
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
@@ -74,25 +81,39 @@ class TorEngine(context: Context) : VpnEngine {
                 notifyConnected(null, exit.ip)
                 enrichExitLocation(exit, since)
             }
+        } catch (e: ConnectCancelled) {
+            LogStore.log("tor", "Connect cancelled by user")
+            teardown()
+            AlkaVpnService.stop(appContext)
+            if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
         } catch (e: Exception) {
             LogStore.log("tor", "Connect failed: ${e.message}")
             teardown()
             AlkaVpnService.stop(appContext)
-            _state.value = EngineState.Error(
-                "اتصال Tor ناموفق بود: ${e.message ?: "خطای نامشخص"}. " +
-                    "اینترنتت رو چک کن و دوباره تلاش کن؛ اتصال اول ممکنه یک دقیقه طول بکشه."
-            )
-            scope.launch {
-                delay(2_600)
-                if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
+            if (gen != generation) {
+                if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+            } else {
+                _state.value = EngineState.Error(
+                    if (e is ConnectTimeout)
+                        "Tor در ۹۰ ثانیه وصل نشد. اینترنتت رو چک کن و دوباره تلاش کن."
+                    else
+                        "اتصال Tor ناموفق بود. اینترنتت رو چک کن و دوباره تلاش کن؛ اتصال اول ممکنه یک دقیقه طول بکشه."
+                )
+                scope.launch {
+                    delay(2_600)
+                    if (_state.value is EngineState.Error) _state.value = EngineState.Disconnected
+                }
             }
         }
     }
 
+    /** Disconnect — also cancels an in-progress connect attempt. */
     override suspend fun disconnect() {
         if (_state.value is EngineState.Disconnected) return
+        generation++
+        val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
-        LogStore.log("tor", "Disconnect requested")
+        LogStore.log("tor", if (wasConnecting) "Connect cancel requested" else "Disconnect requested")
         withContext(Dispatchers.IO) { teardown() }
         AlkaVpnService.stop(appContext)
         _state.value = EngineState.Disconnected
@@ -176,9 +197,9 @@ class TorEngine(context: Context) : VpnEngine {
         LogStore.log("tor", "Arti started, SOCKS on 127.0.0.1:${proxy.socksPort}")
     }
 
-    private suspend fun waitForSocksPort(timeoutSec: Int) {
-        val deadline = System.currentTimeMillis() + timeoutSec * 1000L
+    private suspend fun waitForSocksPort(deadline: Long, gen: Int) {
         while (System.currentTimeMillis() < deadline) {
+            if (gen != generation) throw ConnectCancelled()
             val open = runCatching {
                 Socket().use { it.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 1000) }
                 true
@@ -186,27 +207,27 @@ class TorEngine(context: Context) : VpnEngine {
             if (open) return
             delay(500)
         }
-        throw IllegalStateException("Tor SOCKS port did not open within ${timeoutSec}s")
+        throw ConnectTimeout()
     }
 
     private data class ExitInfo(val ip: String, val latencyMs: Long)
 
     /** Bootstrap is proven by a real request through Tor, not by log guessing. */
-    private suspend fun waitForTorBootstrap(timeoutSec: Int): ExitInfo {
-        val deadline = System.currentTimeMillis() + timeoutSec * 1000L
+    private suspend fun waitForTorBootstrap(deadline: Long, gen: Int): ExitInfo {
         var lastError: String? = null
         while (System.currentTimeMillis() < deadline) {
+            if (gen != generation) throw ConnectCancelled()
             try {
                 return checkTorExit()
+            } catch (e: ConnectCancelled) {
+                throw e
             } catch (e: Exception) {
                 lastError = e.message
                 delay(3000)
             }
         }
-        throw IllegalStateException(
-            "Tor did not bootstrap within ${timeoutSec}s" +
-                (lastError?.let { " (last check: $it)" } ?: "")
-        )
+        LogStore.log("tor", "Bootstrap timed out (last check: $lastError)")
+        throw ConnectTimeout()
     }
 
     private fun checkTorExit(): ExitInfo {
@@ -214,8 +235,8 @@ class TorEngine(context: Context) : VpnEngine {
         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", SOCKS_PORT))
         val conn = URL("https://check.torproject.org/api/ip")
             .openConnection(proxy) as HttpURLConnection
-        conn.connectTimeout = 15_000
-        conn.readTimeout = 15_000
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 10_000
         conn.setRequestProperty("User-Agent", "ALKANG")
         try {
             val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -246,7 +267,16 @@ class TorEngine(context: Context) : VpnEngine {
         arti = null
     }
 
+    private fun checkAttempt(gen: Int, deadline: Long) {
+        if (gen != generation) throw ConnectCancelled()
+        if (System.currentTimeMillis() >= deadline) throw ConnectTimeout()
+    }
+
+    private class ConnectCancelled : Exception("cancelled")
+    private class ConnectTimeout : Exception("connect timed out")
+
     companion object {
+        const val CONNECT_TIMEOUT_MS = 90_000L
         const val SOCKS_PORT = 9050
         const val DNS_PORT = 9053
     }

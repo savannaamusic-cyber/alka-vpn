@@ -50,6 +50,14 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     @Volatile private var envInitialized = false
     @Volatile private var tunFd: Int = -1
 
+    /**
+     * Bumped on every connect/disconnect. A connect attempt whose
+     * generation is stale was cancelled by the user: it must tear down and
+     * stay silent (no Connected, no Error) even if a blocking native call
+     * (measureDelay) only returns after the cancel.
+     */
+    @Volatile private var generation = 0
+
     override fun isConfigured(): Boolean = profileStore.selected() != null
 
     override suspend fun connect(settings: AppSettings) {
@@ -61,15 +69,20 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
             fail("کانفیگ V2Ray انتخاب نشده است.")
             return
         }
+        val gen = ++generation
+        // Hard deadline: a V2Ray attempt never runs longer than ~25s.
+        val timeoutSec = settings.connectTimeoutSec.coerceIn(10, 25)
+        val deadline = System.currentTimeMillis() + timeoutSec * 1000L
         _state.value = EngineState.Connecting
-        LogStore.log("xray", "Connect requested: ${profile.name} (${profile.summary()})")
+        LogStore.log("xray", "Connect requested: ${profile.name} (${profile.summary()}), timeout ${timeoutSec}s")
         AlkaVpnService.updateNotification(
             appContext, "ALKANG — در حال اتصال",
             "V2Ray · ${profile.name}", connected = false
         )
         try {
             withContext(Dispatchers.IO) {
-                val delayMs = startCoreWithTun(profile, settings)
+                val delayMs = startCoreWithTun(profile, settings, deadline, gen)
+                if (gen != generation) throw ConnectCancelled()
                 val since = System.currentTimeMillis()
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
@@ -83,22 +96,52 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
                 notifyConnected(profile.name, null, null)
                 enrichExitLocation(profile.name, delayMs, since)
             }
+        } catch (e: ConnectCancelled) {
+            LogStore.log("xray", "Connect cancelled by user")
+            withContext(Dispatchers.IO) { teardown() }
+            AlkaVpnService.stop(appContext)
+            if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
         } catch (e: Exception) {
+            // Raw core text goes to Logs only; the dialog stays short Persian.
             LogStore.log("xray", "Connect failed: ${e.message}")
             withContext(Dispatchers.IO) { teardown() }
             AlkaVpnService.stop(appContext)
-            fail(
-                "اتصال V2Ray ناموفق بود: ${e.message ?: "خطای نامشخص"}. " +
-                    "کانفیگ سرور و اینترنتت رو چک کن؛ ممکنه سرور خاموش یا فیلتر شده باشه، " +
-                    "یا پینگش رو از بخش «کانفیگ‌ها» بگیر."
-            )
+            if (gen != generation) {
+                if (_state.value !is EngineState.Connected) _state.value = EngineState.Disconnected
+            } else {
+                fail(shortError(e, timeoutSec))
+            }
         }
     }
 
+    /** Short, understandable Persian error; details live in Logs. */
+    private fun shortError(e: Exception, timeoutSec: Int): String {
+        val raw = e.message.orEmpty()
+        return when {
+            e is ConnectTimeout || raw.contains("timed out", true) ->
+                "سرور در ${timeoutSec} ثانیه پاسخ نداد. سرور دیگری رو امتحان کن یا پینگش رو بگیر."
+            raw.contains("config error", true) || raw.contains("failed to parse", true) ->
+                "کانفیگ این سرور با هسته سازگار نیست. کانفیگ رو دوباره وارد کن یا سرور دیگری انتخاب کن."
+            raw.contains("مجوز VPN") || raw.contains("TUN") ->
+                "مجوز VPN داده نشد؛ بدون اون تونل ساخته نمی‌شه."
+            raw.contains("پاسخ نداد") ->
+                "سرور پاسخ نداد؛ ممکنه خاموش یا فیلتر شده باشه. پینگش رو از «کانفیگ‌ها» بگیر."
+            else ->
+                "اتصال V2Ray ناموفق بود. اینترنت و کانفیگ سرور رو چک کن و دوباره تلاش کن."
+        }
+    }
+
+    /**
+     * Disconnect — also cancels an in-progress connect attempt: the
+     * generation bump makes the running attempt abort and stay silent,
+     * and the core/service are torn down immediately.
+     */
     override suspend fun disconnect() {
         if (_state.value is EngineState.Disconnected) return
+        generation++
+        val wasConnecting = _state.value is EngineState.Connecting
         _state.value = EngineState.Disconnecting
-        LogStore.log("xray", "Disconnect requested")
+        LogStore.log("xray", if (wasConnecting) "Connect cancel requested" else "Disconnect requested")
         withContext(Dispatchers.IO) { teardown() }
         AlkaVpnService.stop(appContext)
         _state.value = EngineState.Disconnected
@@ -154,18 +197,20 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
      * Establish TUN, hand its fd to the core (tun inbound), then verify with
      * a real request through the tunnel. Returns the measured delay.
      */
-    private suspend fun startCoreWithTun(profile: Profile, settings: AppSettings): Long {
+    private suspend fun startCoreWithTun(profile: Profile, settings: AppSettings, deadline: Long, gen: Int): Long {
         ensureEnv()
         stopCore()
+        checkAttempt(gen, deadline)
 
         // 1) VPN service + TUN interface.
         AlkaVpnService.start(appContext)
         var service = AlkaVpnService.instance
-        val svcDeadline = System.currentTimeMillis() + 10_000
+        val svcDeadline = minOf(deadline, System.currentTimeMillis() + 5_000)
         while (service == null && System.currentTimeMillis() < svcDeadline) {
             delay(200)
             service = AlkaVpnService.instance
         }
+        checkAttempt(gen, deadline)
         val svc = service ?: throw IllegalStateException("سرویس VPN شروع نشد")
         val pfd = svc.establishInterface(settings)
             ?: throw IllegalStateException("ساخت رابط TUN ناموفق بود (مجوز VPN داده نشده؟)")
@@ -192,18 +237,21 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         } catch (e: Exception) {
             throw IllegalStateException("هسته Xray شروع نشد: ${e.message ?: e.javaClass.simpleName}")
         }
-        val deadline = System.currentTimeMillis() + 10_000
-        while (!core.isRunning && System.currentTimeMillis() < deadline) delay(200)
+        val coreDeadline = minOf(deadline, System.currentTimeMillis() + 5_000)
+        while (!core.isRunning && System.currentTimeMillis() < coreDeadline) delay(200)
         if (!core.isRunning) throw IllegalStateException("هسته Xray شروع نشد")
-        waitForSocksPort()
+        checkAttempt(gen, deadline)
+        waitForSocksPort(minOf(deadline, System.currentTimeMillis() + 5_000))
 
         // 3) Real verification through the tunnel (measureDelay throws on
         // failure in this libv2ray version — it does not return -1).
-        val timeoutSec = settings.connectTimeoutSec.coerceIn(8, 30).toLong()
         var lastError: Exception? = null
         for (url in DELAY_TEST_URLS) {
+            checkAttempt(gen, deadline)
+            val remainingSec = ((deadline - System.currentTimeMillis()) / 1000)
+                .coerceIn(1, 12)
             try {
-                val ms = core.measureDelay(url, timeoutSec)
+                val ms = core.measureDelay(url, remainingSec)
                 if (ms >= 0) return ms
             } catch (e: Exception) {
                 lastError = e
@@ -216,8 +264,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         )
     }
 
-    private suspend fun waitForSocksPort() {
-        val deadline = System.currentTimeMillis() + 10_000
+    private suspend fun waitForSocksPort(deadline: Long) {
         while (System.currentTimeMillis() < deadline) {
             val open = runCatching {
                 Socket().use {
@@ -287,6 +334,14 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     private fun teardown() {
         stopCore()
     }
+
+    private fun checkAttempt(gen: Int, deadline: Long) {
+        if (gen != generation) throw ConnectCancelled()
+        if (System.currentTimeMillis() >= deadline) throw ConnectTimeout()
+    }
+
+    private class ConnectCancelled : Exception("cancelled")
+    private class ConnectTimeout : Exception("connect timed out")
 
     companion object {
         val DELAY_TEST_URLS = listOf(

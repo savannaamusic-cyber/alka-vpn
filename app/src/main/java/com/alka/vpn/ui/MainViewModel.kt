@@ -39,7 +39,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * ALKANG 3.0 view model.
+ * ALKANG 3.1 view model.
  *
  * Engine logic: V2Ray when a config is selected; when there is no V2Ray
  * config (none imported or none selected) it auto-switches to Tor (free).
@@ -106,10 +106,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 3.0 started")
+        LogStore.log("app", "ALKANG 3.1 started")
         // Notification «قطع اتصال» action + system revoke land here.
         AlkaVpnService.onDisconnectRequest = {
-            if (wantConnected || _engineState.value is EngineState.Connected) {
+            if (wantConnected || _engineState.value is EngineState.Connected ||
+                _engineState.value is EngineState.Connecting
+            ) {
                 wantConnected = false
                 reconnectJob?.cancel()
                 viewModelScope.launch { engine.disconnect() }
@@ -227,20 +229,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         watchdogJob = null
     }
 
+    /**
+     * Bounded auto-reconnect: at most [MAX_RECONNECT_ATTEMPTS] tries with
+     * backoff, then it stops and tells the user instead of retrying forever.
+     */
     private fun scheduleReconnect(delayMs: Long) {
         if (reconnectJob?.isActive == true) return
         reconnectJob = viewModelScope.launch {
             if (delayMs > 0) delay(delayMs)
             var backoff = 2_000L
-            while (wantConnected && settings.value.autoReconnect) {
-                LogStore.log("watchdog", "Reconnecting…")
+            var attempt = 0
+            while (wantConnected && settings.value.autoReconnect &&
+                attempt < MAX_RECONNECT_ATTEMPTS
+            ) {
+                attempt++
+                LogStore.log("watchdog", "Reconnect attempt $attempt/$MAX_RECONNECT_ATTEMPTS")
                 runCatching { engine.disconnect() }
                 delay(500)
+                if (!wantConnected) break
                 refreshEffectiveEngine()
                 runCatching { engine.connect(settings.value) }
                 if (engineState.value is EngineState.Connected) break
+                if (!wantConnected) break
                 delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(30_000)
+                backoff = (backoff * 2).coerceAtMost(10_000)
+            }
+            if (wantConnected && engineState.value !is EngineState.Connected) {
+                wantConnected = false
+                LogStore.log("watchdog", "Reconnect gave up after $attempt attempt(s)")
+                _notice.value = "اتصال چند بار تلاش شد ولی برقرار نشد؛ متوقف شد. " +
+                    "اینترنت یا سرور رو چک کن و دستی وصل شو."
             }
         }
     }
@@ -268,7 +286,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 reconnectJob?.cancel()
                 viewModelScope.launch { engine.disconnect() }
             }
-            EngineState.Connecting, EngineState.Disconnecting -> Unit
+            // Tapping while connecting cancels the attempt for real.
+            EngineState.Connecting -> {
+                wantConnected = false
+                reconnectJob?.cancel()
+                LogStore.log("app", "User cancelled connect attempt")
+                viewModelScope.launch { engine.disconnect() }
+            }
+            EngineState.Disconnecting -> Unit
             else -> {
                 wantConnected = true
                 _speedMbps.value = null
@@ -383,7 +408,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
-        conn.setRequestProperty("User-Agent", "ALKANG/3.0")
+        conn.setRequestProperty("User-Agent", "ALKANG/3.1")
         try {
             if (conn.responseCode !in 200..299) {
                 throw IllegalStateException("HTTP ${conn.responseCode}")
@@ -416,6 +441,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lastRx = rx; lastTx = tx; lastTime = now
             }
         }
+    }
+
+    companion object {
+        const val MAX_RECONNECT_ATTEMPTS = 3
     }
 
     private fun stopStats() {

@@ -1,11 +1,18 @@
-# ALKANG 3.0
+# ALKANG 3.1
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
-(Vazirmatn), a procedural **3D crocodile (Three.js)**, a hamster-wheel
-connect button, dark/light themes, and two real engines. Built with
-Kotlin + Jetpack Compose (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 5), so v3.0 installs as an
-update over v2.0 and keeps profiles/settings.
+(Vazirmatn), a minimal home with one round connect button, dark/light
+themes, and two real engines. Built with Kotlin + Jetpack Compose
+(Material 3), MVVM, Coroutines and StateFlow.
+applicationId stays `com.alka.vpn` (versionCode 6), so v3.1 installs as an
+update over v3.0 and keeps profiles/settings.
+
+**3.1 fixes:** flat outbound `settings` for all protocols (Xray-core
+>= v26.12.22 removed `settings.vnext`/`settings.servers`; verified against
+XTLS/Xray-core `infra/conf`), minimal home (just the connect button),
+cancellable connect attempt, hard connect timeouts (V2Ray <= 25 s,
+Tor <= 90 s), bounded auto-reconnect (max 3 tries), short Persian errors
+(raw core text only in Logs).
 
 ## Engines (all real, never fake CONNECTED)
 
@@ -40,10 +47,12 @@ search, sort by ping, view/edit config details, copy share link.
 
 ## Connect button & theme
 
-- **Hamster wheel** (Uiverse "wheel-and-hamster" recreated in Compose
-  Canvas): idle slow run, speed ramps up while connecting, inside of the
-  wheel turns **green** when connected, **red** on failure and slowly fades
-  back. Persian status label + haptics.
+- **Round spider button**: plain circle with a colored ring and a small
+  spider in the middle. No motion animation — only color: neutral ->
+  amber (connecting) -> **green** (connected), **red** on failure, then
+  back to neutral. Tapping while connecting **cancels** the attempt.
+  Persian label («وصل شو» / «لغو» / «قطع کن») + haptics. Home is minimal:
+  just this button, one status line, one engine/server line.
 - **Dark/light switch** (Uiverse sun/moon switch recreated in Canvas with
   the exact CSS colors/proportions): sky capsule + sun + clouds in light,
   navy capsule + spotted moon + stars in dark, springy motion. The whole
@@ -62,8 +71,8 @@ once before connecting; denial never blocks or crashes the tunnel.
 
 While connected with auto-reconnect on, ALKANG health-checks the real
 engine (Xray core + SOCKS + delay probe; Tor SOCKS) every 25 s and listens
-for network changes; on failure it reconnects with exponential backoff
-(2 s → 30 s cap) until the tunnel is back or the user disconnects manually.
+for network changes; on failure it reconnects with backoff, **at most 3 attempts**, then stops
+and tells the user instead of retrying forever.
 For a full kill switch, enable Android's "Always-on VPN" + "Block
 connections without VPN" for ALKANG (shortcut in Settings).
 
@@ -79,8 +88,8 @@ honest Mbps.
 
 `app/src/main/assets/croc3d/` — Three.js r160 (MIT, bundled for offline use)
 renders a procedural low-poly crocodile in a transparent WebView, reacting
-to connection state via `window.setState(...)`. Rendering pauses
-off-screen; mascot PNG fallback if WebView fails.
+to connection state via `window.setState(...)`. Shown in About (Home is
+minimal); rendering pauses off-screen; mascot PNG fallback if WebView fails.
 
 ## Light APK
 

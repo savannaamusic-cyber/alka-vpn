@@ -176,7 +176,7 @@ fun AppSettingsScreen(
                 }
             }
         }
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.0 · موتورها و مجوزها", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.1 · موتورها و مجوزها", onOpenAbout)
 
         Spacer(Modifier.height(24.dp))
     }
@@ -270,11 +270,21 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.0",
+            "نسخه 3.1",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(16.dp))
+        // 3D crocodile lives here now; Home is just the connect button.
+        val settings by vm.settings.collectAsState()
+        val state by vm.engineState.collectAsState()
+        Croc3dView(
+            state = state,
+            animationsEnabled = settings.animations,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+        )
+        Spacer(Modifier.height(8.dp))
         GlassCard(Modifier.fillMaxWidth()) {
             Text(
                 "موتورها (همه واقعی؛ «متصل» فقط بعد از تأیید تونل):\n" +

@@ -187,69 +187,53 @@ object XrayConfig {
         put("settings", JSONObject())
     }
 
+    /**
+     * Flat outbound settings. Xray-core >= v26.12.22 (our libv2ray is
+     * v26.12.31) REMOVED the nested forms: "settings.vnext" (VLESS/VMess)
+     * and "settings.servers" (Trojan/Shadowsocks) now fail config parsing
+     * with PrintRemovedFeatureError. Verified against XTLS/Xray-core
+     * infra/conf/{vless,vmess,trojan,shadowsocks}.go:
+     *  - VLessOutboundConfig: address, port, level, email, id, flow, seed,
+     *    encryption, multiplex
+     *  - VMessOutboundConfig: address, port, level, email, id, security,
+     *    experiments, multiplex (no alterId anymore)
+     *  - TrojanClientConfig: address, port, level, email, password (no flow)
+     *  - ShadowsocksClientConfig: address, port, level, email, method, password
+     * The old outbound-level "mux" is also gone (settings.multiplex now);
+     * omitting it keeps multiplex off, which is what we want (REALITY/Vision).
+     */
     private fun outbound(profile: Profile): JSONObject {
         val out = JSONObject()
         out.put("tag", "proxy")
+        val settings = JSONObject().apply {
+            put("address", profile.address)
+            put("port", profile.port)
+            put("level", 8)
+        }
         when (profile.protocol) {
             Protocol.VLESS -> {
                 out.put("protocol", "vless")
-                out.put("settings", JSONObject().put("vnext", JSONArray().put(
-                    JSONObject().apply {
-                        put("address", profile.address)
-                        put("port", profile.port)
-                        put("users", JSONArray().put(JSONObject().apply {
-                            put("id", profile.credential)
-                            put("encryption", profile.encryption.ifBlank { "none" })
-                            if (profile.flow.isNotBlank()) put("flow", profile.flow)
-                            put("level", 8)
-                        }))
-                    }
-                )))
+                settings.put("id", profile.credential)
+                settings.put("encryption", profile.encryption.ifBlank { "none" })
+                if (profile.flow.isNotBlank()) settings.put("flow", profile.flow)
             }
             Protocol.VMESS -> {
                 out.put("protocol", "vmess")
-                out.put("settings", JSONObject().put("vnext", JSONArray().put(
-                    JSONObject().apply {
-                        put("address", profile.address)
-                        put("port", profile.port)
-                        put("users", JSONArray().put(JSONObject().apply {
-                            put("id", profile.credential)
-                            put("alterId", profile.alterId)
-                            put("security", profile.encryption.ifBlank { "auto" })
-                            put("level", 8)
-                        }))
-                    }
-                )))
+                settings.put("id", profile.credential)
+                settings.put("security", profile.encryption.ifBlank { "auto" })
             }
             Protocol.TROJAN -> {
                 out.put("protocol", "trojan")
-                out.put("settings", JSONObject().put("servers", JSONArray().put(
-                    JSONObject().apply {
-                        put("address", profile.address)
-                        put("port", profile.port)
-                        put("password", profile.credential)
-                        if (profile.flow.isNotBlank()) put("flow", profile.flow)
-                        put("level", 8)
-                    }
-                )))
+                settings.put("password", profile.credential)
             }
             Protocol.SHADOWSOCKS -> {
                 out.put("protocol", "shadowsocks")
-                out.put("settings", JSONObject().put("servers", JSONArray().put(
-                    JSONObject().apply {
-                        put("address", profile.address)
-                        put("port", profile.port)
-                        put("method", profile.method.ifBlank { "aes-256-gcm" })
-                        put("password", profile.credential)
-                        put("level", 8)
-                    }
-                )))
+                settings.put("method", profile.method.ifBlank { "aes-256-gcm" })
+                settings.put("password", profile.credential)
             }
         }
+        out.put("settings", settings)
         out.put("streamSettings", streamSettings(profile))
-        // Mux off: breaks REALITY/Vision flows and some ws servers; v2rayNG
-        // also defaults it off for these profiles.
-        out.put("mux", JSONObject().put("enabled", false))
         return out
     }
 
