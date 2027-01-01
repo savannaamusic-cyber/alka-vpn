@@ -43,6 +43,8 @@ data class AppSettings(
     val dotHost: String = "one.one.one.one",
     val mtu: Int = 1400,
     val autoReconnect: Boolean = true,
+    /** Keep the tunnel up when the app is closed/swiped from recents. */
+    val keepVpnAfterClose: Boolean = true,
     val connectTimeoutSec: Int = 30,
     val splitMode: SplitMode = SplitMode.OFF,
     val splitPackages: Set<String> = emptySet(),
@@ -101,6 +103,7 @@ class SettingsRepository(context: Context) {
             dotHost = prefs.getString("dotHost", "one.one.one.one") ?: "one.one.one.one",
             mtu = prefs.getInt("mtu", 1400),
             autoReconnect = prefs.getBoolean("autoReconnect", true),
+            keepVpnAfterClose = prefs.getBoolean("keepVpnAfterClose", true),
             connectTimeoutSec = prefs.getInt("timeout", 30),
             splitMode = runCatching { SplitMode.valueOf(prefs.getString("splitMode", "OFF")!!) }
                 .getOrDefault(SplitMode.OFF),
@@ -125,6 +128,7 @@ class SettingsRepository(context: Context) {
             .putString("dotHost", next.dotHost)
             .putInt("mtu", next.mtu)
             .putBoolean("autoReconnect", next.autoReconnect)
+            .putBoolean("keepVpnAfterClose", next.keepVpnAfterClose)
             .putInt("timeout", next.connectTimeoutSec)
             .putString("splitMode", next.splitMode.name)
             .putStringSet("splitPackages", next.splitPackages)

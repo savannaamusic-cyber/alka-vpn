@@ -2,12 +2,15 @@ package com.alka.vpn
 
 import com.alka.vpn.dns.DnsValidation
 import com.alka.vpn.engine.ExitLocation
+import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.settings.AppSettings
 import com.alka.vpn.settings.DnsMode
 import com.alka.vpn.settings.EffectiveEngine
 import com.alka.vpn.settings.EngineMode
 import com.alka.vpn.settings.EngineResolver
 import com.alka.vpn.xray.LinkParser
+import com.alka.vpn.xray.Profile
+import com.alka.vpn.xray.ProfileTools
 import com.alka.vpn.xray.Protocol
 import com.alka.vpn.xray.XrayConfig
 import org.junit.Assert.assertEquals
@@ -310,5 +313,112 @@ class AlkaUnitTest {
         assertEquals("198.51.100.3", ExitLocation.parseIpify("""{"ip":"198.51.100.3"}""")!!.ip)
         assertEquals("", ExitLocation.flagEmoji(null))
         assertEquals("", ExitLocation.flagEmoji("XYZ"))
+    }
+
+    // --- 3.2 v2rayNG tools ----------------------------------------------------
+
+    private fun profile(
+        id: String, name: String, address: String = "de.example.com",
+        port: Int = 443, sub: String = "", credential: String = "uuid-1"
+    ) = Profile(
+        id = id, name = name, protocol = Protocol.VLESS, address = address,
+        port = port, credential = credential, security = "reality",
+        subscriptionId = sub
+    )
+
+    @Test
+    fun tools_removeDuplicates_keepsFirstAndSelected() {
+        val list = listOf(
+            profile("a", "One"), profile("b", "One copy"),
+            profile("c", "Other", address = "nl.example.com"),
+            profile("d", "One again")
+        )
+        // No selection: keep first, remove the other two copies.
+        assertEquals(
+            setOf("b", "d"),
+            ProfileTools.duplicateIds(list, ProfileTools.ALL_GROUPS, null).toSet()
+        )
+        // Selected duplicate is kept instead of the first.
+        assertEquals(
+            setOf("a", "b"),
+            ProfileTools.duplicateIds(list, ProfileTools.ALL_GROUPS, "d").toSet()
+        )
+        // Different credential = not a duplicate.
+        val diff = listOf(profile("a", "One"), profile("b", "Two", credential = "uuid-2"))
+        assertTrue(ProfileTools.duplicateIds(diff, ProfileTools.ALL_GROUPS, null).isEmpty())
+    }
+
+    @Test
+    fun tools_groups_filterAndCounts() {
+        val list = listOf(
+            profile("a", "Manual"),
+            profile("b", "Sub1", sub = "s1"),
+            profile("c", "Sub2", sub = "s1"),
+            profile("d", "Sub3", sub = "s2")
+        )
+        assertEquals(4, ProfileTools.filterGroup(list, ProfileTools.ALL_GROUPS).size)
+        assertEquals(listOf("a"), ProfileTools.filterGroup(list, ProfileTools.MANUAL_GROUP).map { it.id })
+        assertEquals(listOf("b", "c"), ProfileTools.filterGroup(list, "s1").map { it.id })
+        val counts = ProfileTools.groupCounts(list)
+        assertEquals(1, counts[ProfileTools.MANUAL_GROUP])
+        assertEquals(2, counts["s1"])
+        assertEquals(1, counts["s2"])
+        // Duplicates only inside the chosen group.
+        val dupes = listOf(profile("a", "M"), profile("b", "S", sub = "s1"))
+        assertTrue(ProfileTools.duplicateIds(dupes, "s1", null).isEmpty())
+        assertEquals(1, ProfileTools.duplicateIds(dupes, ProfileTools.ALL_GROUPS, null).size)
+    }
+
+    @Test
+    fun tools_sortByPing_failedAndUntestedLast() {
+        val list = listOf(
+            profile("a", "A"), profile("b", "B"),
+            profile("c", "C"), profile("d", "D")
+        )
+        val results = mapOf("a" to 300L, "b" to -1L, "c" to 50L) // d untested
+        assertEquals(
+            listOf("c", "a", "b", "d"),
+            ProfileTools.sortByPing(list, results).map { it.id }
+        )
+    }
+
+    @Test
+    fun tools_maskedAddressAndProtocolLabel() {
+        assertEquals("***.example.com : 443", ProfileTools.maskedAddress(profile("a", "A")))
+        assertEquals(
+            "***.8.216.16 : 2089",
+            ProfileTools.maskedAddress(profile("a", "A", address = "5.8.216.16", port = 2089))
+        )
+        assertEquals("VLESS / reality", ProfileTools.protocolLabel(profile("a", "A")))
+        val ss = Profile(
+            name = "SS", protocol = Protocol.SHADOWSOCKS, address = "ss.example.com",
+            port = 8388, credential = "pw", method = "aes-256-gcm"
+        )
+        assertEquals("SHADOWSOCKS", ProfileTools.protocolLabel(ss))
+    }
+
+    @Test
+    fun tcpPing_invalidTargetFailsFast() {
+        assertEquals(-1L, TcpPing.measureBlocking("", 443))
+        assertEquals(-1L, TcpPing.measureBlocking("de.example.com", 0))
+        assertEquals(-1L, TcpPing.measureBlocking("de.example.com", 70000))
+    }
+
+    @Test
+    fun tcpPing_localServerMeasuresRealMs() {
+        val server = java.net.ServerSocket(0)
+        try {
+            val ms = TcpPing.measureBlocking("127.0.0.1", server.localPort, 3_000)
+            assertTrue("expected >=1ms, got $ms", ms >= 1)
+        } finally {
+            server.close()
+        }
+        // Closed port fails.
+        assertEquals(-1L, TcpPing.measureBlocking("127.0.0.1", server.localPort, 1_000))
+    }
+
+    @Test
+    fun settingsDefault_keepVpnAfterClose() {
+        assertTrue(AppSettings().keepVpnAfterClose)
     }
 }

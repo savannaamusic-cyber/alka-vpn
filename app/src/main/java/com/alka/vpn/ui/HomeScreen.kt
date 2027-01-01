@@ -36,7 +36,7 @@ import com.alka.vpn.engine.EngineState
 import com.alka.vpn.settings.EffectiveEngine
 
 /**
- * ALKANG home (3.1): minimal by request — just the round connect button in
+ * ALKANG home (3.2): minimal by request — just the round connect button in
  * the middle, one status line and one engine/server line. No cards, no
  * crocodile, no long texts (the crocodile lives in About now).
  */
@@ -141,24 +141,36 @@ fun HomeScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // One engine / server line.
-        val server = connected?.server
+        // Config name and exit location: separate, distinct lines.
+        // Location is shown only when really detected through the tunnel.
         Text(
-            when {
-                server != null -> {
-                    val place = listOfNotNull(server.country, server.city)
-                        .filter { it.isNotBlank() && it != server.name }
-                        .joinToString("، ")
-                    listOf(
-                        "${server.flagEmoji} ${server.name}".trim(),
-                        place,
-                        server.ip?.let { "IP: $it" } ?: ""
-                    ).filter { it.isNotBlank() }.joinToString(" · ")
-                }
+            "کانفیگ: " + when {
                 effective == EffectiveEngine.XRAY && selectedProfile != null ->
-                    "${selectedProfile.flagEmoji} ${selectedProfile.name} · V2Ray".trim()
+                    "${selectedProfile.flagEmoji} ${selectedProfile.name}".trim()
                 autoTor -> "Tor (خودکار — کانفیگی نیست)"
                 else -> "Tor (رایگان)"
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(4.dp))
+        val server = connected?.server
+        Text(
+            "لوکیشن خروجی: " + when {
+                server?.countryCode != null -> {
+                    val place = listOfNotNull(server.country, server.city)
+                        .filter { it.isNotBlank() }
+                        .joinToString("، ")
+                    "${server.flagEmoji} $place".trim() +
+                        (server.ip?.let { " · IP: $it" } ?: "")
+                }
+                connected != null -> "در حال تشخیص…"
+                else -> "بعد از اتصال مشخص می‌شود"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

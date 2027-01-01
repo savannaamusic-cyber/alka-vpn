@@ -77,9 +77,13 @@ class ProfileStore(context: Context) {
         prefs.edit().putString("selectedId", null).apply()
     }
 
-    fun delete(id: String) {
-        saveProfiles(_profiles.value.filter { it.id != id })
-        if (_selectedId.value == id) {
+    fun delete(id: String) = deleteMany(setOf(id))
+
+    /** Bulk delete (group tools); selection moves to the first remaining. */
+    fun deleteMany(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        saveProfiles(_profiles.value.filter { it.id !in ids })
+        if (_selectedId.value in ids || selected() == null) {
             val next = _profiles.value.firstOrNull()
             _selectedId.value = next?.id
             prefs.edit().putString("selectedId", next?.id).apply()

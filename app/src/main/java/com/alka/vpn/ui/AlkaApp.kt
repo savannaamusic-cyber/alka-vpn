@@ -99,6 +99,17 @@ private fun AlkaAppContent(vm: MainViewModel) {
         }
     }
 
+    // Another app's VPN is active: never kill/replace it silently.
+    // Ask first; Android itself replaces the old VPN only if user agrees.
+    var otherVpnDialog by remember { mutableStateOf(false) }
+
+    fun proceedConnect() {
+        maybeAskNotificationPermission()
+        val prepareIntent = VpnService.prepare(context)
+        if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
+        else vm.onConnectTap()
+    }
+
     fun requestConnect() {
         buzz()
         if (vm.engineState.value is EngineState.Connected ||
@@ -108,10 +119,11 @@ private fun AlkaAppContent(vm: MainViewModel) {
             vm.onConnectTap()
             return
         }
-        maybeAskNotificationPermission()
-        val prepareIntent = VpnService.prepare(context)
-        if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
-        else vm.onConnectTap()
+        if (vm.isOtherVpnActive()) {
+            otherVpnDialog = true
+            return
+        }
+        proceedConnect()
     }
 
     fun requestPermissionOnly() {
@@ -173,7 +185,7 @@ private fun AlkaAppContent(vm: MainViewModel) {
                     onConnectTap = { requestConnect() },
                     onOpenConfigs = { destination = Destination.CONFIGS }
                 )
-                Destination.CONFIGS -> ConfigsScreen(vm)
+                Destination.CONFIGS -> ConfigsScreen(vm, onConnectTap = { requestConnect() })
                 Destination.SETTINGS -> AppSettingsScreen(
                     vm = vm,
                     onOpenDns = { destination = Destination.DNS },
@@ -195,6 +207,43 @@ private fun AlkaAppContent(vm: MainViewModel) {
                 Destination.ABOUT -> AboutScreen(vm) { destination = Destination.SETTINGS }
             }
         }
+    }
+
+    if (otherVpnDialog) {
+        AlertDialog(
+            onDismissRequest = { otherVpnDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("VPN دیگری فعال است", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "یه VPN دیگه الان روی گوشی فعاله. ALKANG اون رو خودش قطع نمی‌کنه. " +
+                        "اگه ادامه بدی، اندروید طبق رفتار سیستم اون VPN رو با ALKANG جایگزین می‌کنه. " +
+                        "اگه نمی‌خوای قطع بشه، لغو کن و اول خودت تصمیم بگیر.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { otherVpnDialog = false; proceedConnect() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = RoundedCornerShape(50)
+                ) { Text("ادامه و جایگزینی", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { otherVpnDialog = false },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    shape = RoundedCornerShape(50)
+                ) { Text("لغو", fontWeight = FontWeight.Bold) }
+            }
+        )
     }
 
     error?.let { message ->

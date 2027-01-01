@@ -1,11 +1,23 @@
-# ALKANG 3.1
+# ALKANG 3.2
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
 themes, and two real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 6), so v3.1 installs as an
-update over v3.0 and keeps profiles/settings.
+applicationId stays `com.alka.vpn` (versionCode 7), so v3.2 installs as an
+update over v3.1 and keeps profiles/settings.
+
+**3.2:** full v2rayNG tools menu in the configs section (restart
+service, delete group / duplicates / invalid-after-test, export group to
+clipboard, find selected config, sort by test results, TCPing, real-delay
+test, update current/all subscriptions), subscription group chips,
+masked addresses + orange protocol labels, bottom play/stop status bar,
+separate config-name and exit-location lines on Home, glossy spider
+connect button, and the VPN keeps running when the app is closed
+(sticky foreground service, `stopWithTask=false`, notification disconnect
+action; Settings toggle, default on). If another app's VPN is active,
+ALKANG asks before connecting instead of silently replacing it, and the
+watchdog only reconnects when the tunnel is really dead.
 
 **3.1 fixes:** flat outbound `settings` for all protocols (Xray-core
 >= v26.12.22 removed `settings.vnext`/`settings.servers`; verified against

@@ -4,12 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.alka.vpn.data.LogStore
 import com.alka.vpn.engine.AlkaVpnService
 import com.alka.vpn.engine.EngineState
 import com.alka.vpn.engine.SpeedTest
+import com.alka.vpn.engine.TcpPing
 import com.alka.vpn.engine.TorEngine
 import com.alka.vpn.engine.VpnEngine
 import com.alka.vpn.engine.XrayEngine
@@ -22,9 +24,13 @@ import com.alka.vpn.settings.SettingsRepository
 import com.alka.vpn.xray.LinkParser
 import com.alka.vpn.xray.Profile
 import com.alka.vpn.xray.ProfileStore
+import com.alka.vpn.xray.ProfileTools
 import com.alka.vpn.xray.Subscription
 import com.alka.vpn.xray.XrayConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +45,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * ALKANG 3.1 view model.
+ * ALKANG 3.2 view model.
  *
  * Engine logic: V2Ray when a config is selected; when there is no V2Ray
  * config (none imported or none selected) it auto-switches to Tor (free).
@@ -91,6 +97,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val pingResults: StateFlow<Map<String, Long>> = _pingResults.asStateFlow()
     private val _pinging = MutableStateFlow<Set<String>>(emptySet())
     val pinging: StateFlow<Set<String>> = _pinging.asStateFlow()
+
+    /** TCPing results per profile id (ms); -1 = port did not answer. */
+    private val _tcpPingResults = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val tcpPingResults: StateFlow<Map<String, Long>> = _tcpPingResults.asStateFlow()
+    private val _tcpPinging = MutableStateFlow<Set<String>>(emptySet())
+    val tcpPinging: StateFlow<Set<String>> = _tcpPinging.asStateFlow()
     private val pingSemaphore = Semaphore(4)
 
     private var statsJob: Job? = null
@@ -106,7 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 3.1 started")
+        LogStore.log("app", "ALKANG 3.2 started")
         // Notification «قطع اتصال» action + system revoke land here.
         AlkaVpnService.onDisconnectRequest = {
             if (wantConnected || _engineState.value is EngineState.Connected ||
@@ -172,6 +184,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * True when some VPN transport is up while ALKANG itself is not
+     * connected/connecting — i.e. another app's VPN. We never kill it
+     * silently; the UI asks the user first.
+     */
+    fun isOtherVpnActive(): Boolean {
+        if (_engineState.value is EngineState.Connected ||
+            _engineState.value is EngineState.Connecting
+        ) return false
+        return runCatching {
+            val cm = getApplication<Application>()
+                .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.allNetworks.any { network ->
+                cm.getNetworkCapabilities(network)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            }
+        }.getOrDefault(false)
+    }
+
     fun setEngineMode(mode: EngineMode) {
         settingsRepo.update { it.copy(engineMode = mode) }
         refreshEffectiveEngine()
@@ -186,11 +217,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
+                    // Never tear down a healthy tunnel just because the
+                    // network changed: check real health first, reconnect
+                    // only when the tunnel is actually dead.
                     if (wantConnected && settings.value.autoReconnect &&
                         engineState.value is EngineState.Connected
                     ) {
-                        LogStore.log("watchdog", "Network changed, scheduling reconnect")
-                        scheduleReconnect(2_000)
+                        viewModelScope.launch {
+                            delay(3_000)
+                            if (!wantConnected ||
+                                engineState.value !is EngineState.Connected
+                            ) return@launch
+                            val ok = when (_effectiveEngine.value) {
+                                EffectiveEngine.XRAY -> xrayEngine.healthCheck()
+                                EffectiveEngine.TOR -> torEngine.healthCheck()
+                            }
+                            if (ok) {
+                                LogStore.log("watchdog", "Network changed, tunnel healthy")
+                            } else {
+                                LogStore.log("watchdog", "Network changed, tunnel dead")
+                                scheduleReconnect(0)
+                            }
+                        }
                     }
                 }
             })
@@ -304,6 +352,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** v2rayNG «راه‌اندازی مجدد خدمات»: restart tunnel with same config. */
+    fun restartService() {
+        when (engineState.value) {
+            is EngineState.Connected, EngineState.Connecting -> {
+                wantConnected = true
+                reconnectJob?.cancel()
+                LogStore.log("app", "Restart service requested")
+                viewModelScope.launch {
+                    runCatching { engine.disconnect() }
+                    delay(600)
+                    refreshEffectiveEngine()
+                    if (wantConnected) runCatching { engine.connect(settings.value) }
+                }
+            }
+            else -> _notice.value = "سرویس در حال اجرا نیست؛ اول وصل شو."
+        }
+    }
+
     fun dismissError() { _errorMessage.value = null }
     fun dismissNotice() { _notice.value = null }
     fun showNotice(message: String) { _notice.value = message }
@@ -368,6 +434,101 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pingAll() = profiles.value.forEach { pingProfile(it) }
 
+    fun pingGroup(group: String) =
+        ProfileTools.filterGroup(profiles.value, group).forEach { pingProfile(it) }
+
+    // --- v2rayNG group tools ---------------------------------------------------
+
+    fun tcpPingProfile(profile: Profile) {
+        if (profile.id in _tcpPinging.value) return
+        _tcpPinging.value = _tcpPinging.value + profile.id
+        viewModelScope.launch {
+            val result = pingSemaphore.withPermit {
+                TcpPing.measure(profile.address, profile.port)
+            }
+            _tcpPingResults.value = _tcpPingResults.value + (profile.id to result)
+            _tcpPinging.value = _tcpPinging.value - profile.id
+            LogStore.log(
+                "xray",
+                "TCPing ${profile.name}: ${if (result >= 0) "${result}ms" else "failed"}"
+            )
+        }
+    }
+
+    fun tcpPingGroup(group: String) =
+        ProfileTools.filterGroup(profiles.value, group).forEach { tcpPingProfile(it) }
+
+    /** Delete every config in [group] (UI confirms first). */
+    fun deleteGroup(group: String) {
+        val ids = ProfileTools.filterGroup(profiles.value, group).map { it.id }.toSet()
+        profileStore.deleteMany(ids)
+        _pingResults.value = _pingResults.value - ids
+        _tcpPingResults.value = _tcpPingResults.value - ids
+        refreshEffectiveEngine()
+        _notice.value = "${ids.size} کانفیگ حذف شد."
+    }
+
+    /** Remove duplicate configs inside [group]; reports how many went. */
+    fun removeDuplicates(group: String) {
+        val ids = ProfileTools.duplicateIds(
+            profiles.value, group, selectedProfileId.value
+        ).toSet()
+        if (ids.isEmpty()) {
+            _notice.value = "کانفیگ تکراری پیدا نشد ✅"
+            return
+        }
+        profileStore.deleteMany(ids)
+        _pingResults.value = _pingResults.value - ids
+        _tcpPingResults.value = _tcpPingResults.value - ids
+        refreshEffectiveEngine()
+        _notice.value = "${ids.size} کانفیگ تکراری حذف شد ✅"
+    }
+
+    /**
+     * «حذف کانفیگ‌های نامعتبر (ابتدا آزمایش)»: real-delay test every config
+     * in [group] first, then hand the failed ones to [onResult] so the UI
+     * can confirm before deleting.
+     */
+    fun testGroupForInvalid(group: String, onResult: (List<Profile>) -> Unit) {
+        val targets = ProfileTools.filterGroup(profiles.value, group)
+        if (targets.isEmpty()) {
+            _notice.value = "کانفیگی در این گروه نیست."
+            return
+        }
+        _notice.value = "در حال آزمایش ${targets.size} کانفیگ…"
+        viewModelScope.launch {
+            val failed = coroutineScope {
+                targets.map { profile ->
+                    async {
+                        _pinging.value = _pinging.value + profile.id
+                        val result = pingSemaphore.withPermit {
+                            runCatching { xrayEngine.measureProfileDelay(profile) }
+                                .getOrDefault(-1L)
+                        }
+                        _pingResults.value = _pingResults.value + (profile.id to result)
+                        _pinging.value = _pinging.value - profile.id
+                        if (result < 0) profile else null
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            LogStore.log("xray", "Invalid test: ${failed.size}/${targets.size} failed")
+            onResult(failed)
+        }
+    }
+
+    fun deleteProfiles(ids: Set<String>) {
+        profileStore.deleteMany(ids)
+        _pingResults.value = _pingResults.value - ids
+        _tcpPingResults.value = _tcpPingResults.value - ids
+        refreshEffectiveEngine()
+        _notice.value = "${ids.size} کانفیگ حذف شد ✅"
+    }
+
+    /** All share links of [group], one per line (export to clipboard). */
+    fun exportGroupLinks(group: String): String =
+        ProfileTools.filterGroup(profiles.value, group)
+            .joinToString("\n") { it.toShareLink() }
+
     fun addSubscription(name: String, url: String) {
         val sub = Subscription(name = name.ifBlank { "اشتراک" }, url = url.trim())
         profileStore.addSubscription(sub)
@@ -408,7 +569,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
-        conn.setRequestProperty("User-Agent", "ALKANG/3.1")
+        conn.setRequestProperty("User-Agent", "ALKANG/3.2")
         try {
             if (conn.responseCode !in 200..299) {
                 throw IllegalStateException("HTTP ${conn.responseCode}")

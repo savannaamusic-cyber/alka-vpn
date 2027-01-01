@@ -133,6 +133,22 @@ class AlkaVpnService : VpnService() {
         tunInterface = null
     }
 
+    /**
+     * Closing/swiping the app from recents must NOT kill the VPN (user
+     * request): the foreground service is sticky and keeps the tunnel; the
+     * notification «قطع اتصال» action is how the user stops it. Only when
+     * the user turned «ادامه اتصال بعد از بستن برنامه» off do we disconnect.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val keep = getSharedPreferences("alka_settings", MODE_PRIVATE)
+            .getBoolean("keepVpnAfterClose", true)
+        LogStore.log("service", "Task removed; keepVpnAfterClose=$keep")
+        if (!keep) {
+            onDisconnectRequest?.invoke()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onRevoke() {
         LogStore.log("service", "VPN permission revoked by system")
         onDisconnectRequest?.invoke()
@@ -255,11 +271,9 @@ class AlkaVpnService : VpnService() {
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                .apply {
-                    if (connected) {
-                        addAction(0, "قطع اتصال", disconnectIntent)
-                    }
-                }
+                // Always offer disconnect — also to cancel while connecting,
+                // and after the app itself is closed (service keeps running).
+                .addAction(0, if (connected) "قطع اتصال" else "لغو اتصال", disconnectIntent)
                 .build()
         }
     }

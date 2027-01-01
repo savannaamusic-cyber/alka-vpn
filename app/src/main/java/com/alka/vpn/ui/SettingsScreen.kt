@@ -138,13 +138,19 @@ fun AppSettingsScreen(
                     settings.autoReconnect
                 ) { v -> vm.settingsRepo.update { it.copy(autoReconnect = v) } }
                 SettingSwitchRow(
+                    "ادامه اتصال بعد از بستن برنامه",
+                    "بستن یا سوایپ ALKANG از برنامه‌های اخیر، VPN رو قطع نمی‌کنه؛ " +
+                        "فقط با دکمه قطع یا نوتیفیکیشن قطع می‌شه",
+                    settings.keepVpnAfterClose
+                ) { v -> vm.settingsRepo.update { it.copy(keepVpnAfterClose = v) } }
+                SettingSwitchRow(
                     "لرزش (هپتیک)",
                     "لرزش کوتاه هنگام زدن دکمه‌ها",
                     settings.haptics
                 ) { v -> vm.settingsRepo.update { it.copy(haptics = v) } }
                 SettingSwitchRow(
                     "انیمیشن‌ها",
-                    "تمساح سه‌بعدی و حرکت همستر دکمه اتصال",
+                    "تمساح سه‌بعدی در بخش درباره",
                     settings.animations
                 ) { v -> vm.settingsRepo.update { it.copy(animations = v) } }
             }
@@ -176,7 +182,21 @@ fun AppSettingsScreen(
                 }
             }
         }
-        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.1 · موتورها و مجوزها", onOpenAbout)
+        NavCard(
+            Icons.Filled.Lock, "راهنمای MIUI / شیائومی",
+            "برای قطع‌نشدن VPN: تنظیمات گوشی ← برنامه‌ها ← ALKANG ← " +
+                "«شروع خودکار» روشن و باتری روی «بدون محدودیت»"
+        ) {
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+        NavCard(Icons.Filled.Info, "درباره ALKANG", "نسخه 3.2 · موتورها و مجوزها", onOpenAbout)
 
         Spacer(Modifier.height(24.dp))
     }
@@ -270,7 +290,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 3.1",
+            "نسخه 3.2",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
