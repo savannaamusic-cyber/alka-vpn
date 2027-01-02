@@ -153,7 +153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 4.9.0 started")
+        LogStore.log("app", "ALKANG 5.0.0 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -548,7 +548,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             add(
                 CombinedStep(
-                    "Tor", EffectiveEngine.TOR,
+                    "Tor با CDN", EffectiveEngine.TOR,
                     base.copy(torConnectMode = TorConnectMode.AUTO_CDN)
                 )
             )

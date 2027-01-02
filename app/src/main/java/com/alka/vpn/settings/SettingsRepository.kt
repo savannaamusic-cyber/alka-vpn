@@ -1,6 +1,8 @@
 package com.alka.vpn.settings
 
 import android.content.Context
+import com.alka.vpn.data.getSecureString
+import com.alka.vpn.data.putSecureString
 import com.alka.vpn.engine.DpiPreset
 import com.alka.vpn.engine.TorConnectMode
 import android.content.SharedPreferences
@@ -163,13 +165,13 @@ class SettingsRepository(context: Context) {
             ipv6Enabled = prefs.getBoolean("ipv6Enabled", false),
             allowInsecureOverride = prefs.getBoolean("allowInsecureOverride", false),
             autoUpdateSubs = prefs.getBoolean("autoUpdateSubs", false),
-            routingDirectDomains = prefs.getString("routingDirectDomains", "") ?: "",
-            routingProxyDomains = prefs.getString("routingProxyDomains", "") ?: "",
-            routingBlockDomains = prefs.getString("routingBlockDomains", "") ?: "",
+            routingDirectDomains = prefs.getSecureString("routingDirectDomains", "") ?: "",
+            routingProxyDomains = prefs.getSecureString("routingProxyDomains", "") ?: "",
+            routingBlockDomains = prefs.getSecureString("routingBlockDomains", "") ?: "",
             torConnectMode = runCatching {
                 TorConnectMode.valueOf(prefs.getString("torConnectMode", "AUTO_CDN")!!)
             }.getOrDefault(TorConnectMode.AUTO_CDN),
-            torManualBridges = prefs.getString("torManualBridges", "") ?: "",
+            torManualBridges = prefs.getSecureString("torManualBridges", "") ?: "",
             dpiPreset = runCatching {
                 DpiPreset.valueOf(prefs.getString("dpiPreset", "AUTO")!!)
             }.getOrDefault(DpiPreset.AUTO),
@@ -179,8 +181,8 @@ class SettingsRepository(context: Context) {
             warpCdnEnabled = prefs.getBoolean("warpCdnEnabled", true),
             combinedMode = prefs.getBoolean("combinedMode", false),
             cdnManual = prefs.getBoolean("cdnManual", false),
-            cdnIps = prefs.getString("cdnIps", "") ?: "",
-            cdnDomains = prefs.getString("cdnDomains", "") ?: "",
+            cdnIps = prefs.getSecureString("cdnIps", "") ?: "",
+            cdnDomains = prefs.getSecureString("cdnDomains", "") ?: "",
             connectSoundEnabled = prefs.getBoolean("connectSoundEnabled", true),
             connectSound = runCatching {
                 ConnectSound.valueOf(prefs.getString("connectSound", "FOX")!!)
@@ -217,18 +219,18 @@ class SettingsRepository(context: Context) {
             .putBoolean("ipv6Enabled", next.ipv6Enabled)
             .putBoolean("allowInsecureOverride", next.allowInsecureOverride)
             .putBoolean("autoUpdateSubs", next.autoUpdateSubs)
-            .putString("routingDirectDomains", next.routingDirectDomains)
-            .putString("routingProxyDomains", next.routingProxyDomains)
-            .putString("routingBlockDomains", next.routingBlockDomains)
+            .putSecureString("routingDirectDomains", next.routingDirectDomains)
+            .putSecureString("routingProxyDomains", next.routingProxyDomains)
+            .putSecureString("routingBlockDomains", next.routingBlockDomains)
             .putString("torConnectMode", next.torConnectMode.name)
-            .putString("torManualBridges", next.torManualBridges)
+            .putSecureString("torManualBridges", next.torManualBridges)
             .putString("dpiPreset", next.dpiPreset.name)
             .putString("warpMode", next.warpMode.name)
             .putBoolean("warpCdnEnabled", next.warpCdnEnabled)
             .putBoolean("combinedMode", next.combinedMode)
             .putBoolean("cdnManual", next.cdnManual)
-            .putString("cdnIps", next.cdnIps)
-            .putString("cdnDomains", next.cdnDomains)
+            .putSecureString("cdnIps", next.cdnIps)
+            .putSecureString("cdnDomains", next.cdnDomains)
             .putBoolean("connectSoundEnabled", next.connectSoundEnabled)
             .putString("connectSound", next.connectSound.name)
             .apply()

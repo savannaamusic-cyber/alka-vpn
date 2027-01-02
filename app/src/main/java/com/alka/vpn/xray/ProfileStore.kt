@@ -1,6 +1,8 @@
 package com.alka.vpn.xray
 
 import android.content.Context
+import com.alka.vpn.data.getSecureString
+import com.alka.vpn.data.putSecureString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,12 +162,12 @@ class ProfileStore(context: Context) {
     }
 
     private fun loadProfiles(): List<Profile> = runCatching {
-        val array = JSONArray(prefs.getString("profiles", "[]"))
+        val array = JSONArray(prefs.getSecureString("profiles", "[]"))
         (0 until array.length()).mapNotNull { Profile.fromJson(array.getJSONObject(it)) }
     }.getOrDefault(emptyList())
 
     private fun loadSubscriptions(): List<Subscription> = runCatching {
-        val array = JSONArray(prefs.getString("subscriptions", "[]"))
+        val array = JSONArray(prefs.getSecureString("subscriptions", "[]"))
         (0 until array.length()).mapNotNull { Subscription.fromJson(array.getJSONObject(it)) }
     }.getOrDefault(emptyList())
 
@@ -173,12 +175,12 @@ class ProfileStore(context: Context) {
         _profiles.value = list
         val array = JSONArray()
         list.forEach { array.put(it.toJson()) }
-        prefs.edit().putString("profiles", array.toString()).apply()
+        prefs.edit().putSecureString("profiles", array.toString()).apply()
     }
 
     private fun saveSubscriptions(list: List<Subscription>) {
         val array = JSONArray()
         list.forEach { array.put(it.toJson()) }
-        prefs.edit().putString("subscriptions", array.toString()).apply()
+        prefs.edit().putSecureString("subscriptions", array.toString()).apply()
     }
 }

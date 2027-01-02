@@ -1,11 +1,22 @@
-# ALKANG 4.2.0
+# ALKANG 5.0.0
 
 Light, strong Android VPN client in the style of v2rayNG — Persian RTL UI
 (Vazirmatn), a minimal home with one round connect button, dark/light
 themes, and four real engines. Built with Kotlin + Jetpack Compose
 (Material 3), MVVM, Coroutines and StateFlow.
-applicationId stays `com.alka.vpn` (versionCode 28), so v4.2.0 installs as
+applicationId stays `com.alka.vpn` (versionCode 42), so v5.0.0 installs as
 an update over earlier versions and keeps profiles/settings.
+
+**5.0.0:** Engines checked against official sources and kept on the
+latest stable releases: AndroidLibXrayLite v26.12.31, arti-mobile
+1.7.0.1, lyrebird 0.10.2, Snowflake v2.15.5, usque v5.0.0 (WARP
+MASQUE), ByeDPI and hev-socks5-tunnel pinned to current upstream.
+Sensitive stored data (configs, subscriptions, WARP account, manual
+bridges, CDN lists, routing domains) is encrypted with AES-256-GCM
+using an Android Keystore key, with automatic migration of older
+plain data. Combined mode labels its Tor step as Tor with CDN
+(Snowflake fronts from the CDN domain list). Connect sounds are
+synthesized in-app, so no large raw audio files ship in the APK.
 
 **4.2.0:** Combined mode tries WARP auto,
 then Tor with bridges, then the selected config (no DPI). Faster,

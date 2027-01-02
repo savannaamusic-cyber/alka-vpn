@@ -194,6 +194,14 @@ jobs:
             grep -qi "af1d3180d5063e78e0f1920e472cccb01cb08d60d723d5253f26394c72b74d31" /tmp/apksigner.txt
             sha256sum "$APK"
             stat -c "%s bytes" "$APK"
+            case "$APK" in *arm64*)
+              SIZE=$(stat -c %s "$APK")
+              if [ "$SIZE" -gt 50331648 ]; then
+                echo "::error::arm64 APK too large: $SIZE bytes"
+                exit 1
+              fi
+              ;;
+            esac
           done
 
       - name: Verify AAB signature (jarsigner)

@@ -1,6 +1,8 @@
 package com.alka.vpn.engine
 
 import android.content.Context
+import com.alka.vpn.data.getSecureString
+import com.alka.vpn.data.putSecureString
 import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -257,34 +259,34 @@ class WarpStore(context: Context) {
     val account: StateFlow<WarpAccount?> = _account.asStateFlow()
 
     fun load(): WarpAccount? {
-        val privateKey = prefs.getString("privateKey", null) ?: return null
-        val peer = prefs.getString("peerPublicKey", null) ?: return null
-        val host = prefs.getString("endpointHost", null) ?: return null
+        val privateKey = prefs.getSecureString("privateKey", null) ?: return null
+        val peer = prefs.getSecureString("peerPublicKey", null) ?: return null
+        val host = prefs.getSecureString("endpointHost", null) ?: return null
         return WarpAccount(
             privateKey = privateKey,
-            deviceId = prefs.getString("deviceId", "") ?: "",
-            token = prefs.getString("token", "") ?: "",
+            deviceId = prefs.getSecureString("deviceId", "") ?: "",
+            token = prefs.getSecureString("token", "") ?: "",
             peerPublicKey = peer,
             endpointHost = host,
-            endpointPorts = (prefs.getString("endpointPorts", "2408") ?: "2408")
+            endpointPorts = (prefs.getSecureString("endpointPorts", "2408") ?: "2408")
                 .split(',').mapNotNull { it.trim().toIntOrNull() },
-            addressV4 = prefs.getString("addressV4", "") ?: "",
-            addressV6 = prefs.getString("addressV6", "") ?: "",
-            clientId = prefs.getString("clientId", "") ?: ""
+            addressV4 = prefs.getSecureString("addressV4", "") ?: "",
+            addressV6 = prefs.getSecureString("addressV6", "") ?: "",
+            clientId = prefs.getSecureString("clientId", "") ?: ""
         )
     }
 
     fun save(account: WarpAccount) {
         prefs.edit()
-            .putString("privateKey", account.privateKey)
-            .putString("deviceId", account.deviceId)
-            .putString("token", account.token)
-            .putString("peerPublicKey", account.peerPublicKey)
-            .putString("endpointHost", account.endpointHost)
-            .putString("endpointPorts", account.endpointPorts.joinToString(","))
-            .putString("addressV4", account.addressV4)
-            .putString("addressV6", account.addressV6)
-            .putString("clientId", account.clientId)
+            .putSecureString("privateKey", account.privateKey)
+            .putSecureString("deviceId", account.deviceId)
+            .putSecureString("token", account.token)
+            .putSecureString("peerPublicKey", account.peerPublicKey)
+            .putSecureString("endpointHost", account.endpointHost)
+            .putSecureString("endpointPorts", account.endpointPorts.joinToString(","))
+            .putSecureString("addressV4", account.addressV4)
+            .putSecureString("addressV6", account.addressV6)
+            .putSecureString("clientId", account.clientId)
             .apply()
         _account.value = account
     }
