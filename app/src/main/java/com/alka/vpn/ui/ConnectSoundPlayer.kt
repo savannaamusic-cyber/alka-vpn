@@ -24,6 +24,14 @@ object ConnectSoundPlayer {
             ConnectSound.WHISTLE -> listOf(1568.0 to 0.18, 2093.0 to 0.28)
             ConnectSound.DRUM -> listOf(98.0 to 0.18, 98.0 to 0.25)
         }
+        playNotes(notes, sound)
+    }
+
+    fun playDisconnect() {
+        playNotes(listOf(987.0 to 0.14, 659.0 to 0.22), null)
+    }
+
+    private fun playNotes(notes: List<Pair<Double, Double>>, sound: ConnectSound?) {
         runCatching {
             val rate = 44100
             val total = notes.sumOf { (it.second * rate).toInt() }

@@ -226,7 +226,7 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
             withContext(Dispatchers.IO) {
                 val config = ensureMasqueConfig(deadline, gen)
                 val manualIps = if (useCdn) {
-                    CdnLists.warpCdnIps(settings.cdnManual, settings.cdnIps).take(6)
+                    CdnLists.warpCdnIps(settings.cdnManual, settings.cdnIps).take(12)
                 } else {
                     emptyList()
                 }

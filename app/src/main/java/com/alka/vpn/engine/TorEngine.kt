@@ -55,7 +55,14 @@ class TorEngine(context: Context) : VpnEngine {
             emptyList()
         }
         val attempts = TorBridges.plan(settings.torConnectMode, settings.torManualBridges)
-            .map { it.copy(bridgeLines = CdnLists.applyFronts(it.bridgeLines, cdnDomains)) }
+            .map {
+                it.copy(
+                    bridgeLines = CdnLists.applyFronts(it.bridgeLines, cdnDomains),
+                    methodLabel = if (cdnDomains.isNotEmpty() && it.needsSnowflake) {
+                        "Snowflake با CDN"
+                    } else it.methodLabel
+                )
+            }
         if (attempts.isEmpty()) {
             val error = TorBridges.parseManual(settings.torManualBridges).errorFa
                 ?: "پلی وارد نکردی."

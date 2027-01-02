@@ -13,6 +13,7 @@ import com.alka.vpn.engine.EngineState
 import com.alka.vpn.engine.ReconnectPolicy
 import com.alka.vpn.engine.SpeedTest
 import com.alka.vpn.engine.TcpPing
+import com.alka.vpn.engine.CdnLists
 import com.alka.vpn.engine.DpiEngine
 import com.alka.vpn.engine.TorEngine
 import com.alka.vpn.engine.WarpAccount
@@ -51,6 +52,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URL
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -139,6 +142,78 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var statsJob: Job? = null
 
+    private val _cdnTestRunning = MutableStateFlow(false)
+    val cdnTestRunning: StateFlow<Boolean> = _cdnTestRunning.asStateFlow()
+    private val _cdnTestProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val cdnTestProgress: StateFlow<Pair<Int, Int>?> = _cdnTestProgress.asStateFlow()
+    private val _cdnHealthy = MutableStateFlow<List<Pair<String, Long>>>(emptyList())
+    val cdnHealthy: StateFlow<List<Pair<String, Long>>> = _cdnHealthy.asStateFlow()
+    private val _cdnTestMessage = MutableStateFlow<String?>(null)
+    val cdnTestMessage: StateFlow<String?> = _cdnTestMessage.asStateFlow()
+    private var cdnTestJob: Job? = null
+
+    fun testCdnIps() {
+        if (_cdnTestRunning.value) return
+        val current = settings.value
+        val ips = if (current.cdnManual) {
+            CdnLists.parseIps(current.cdnIps).values
+        } else {
+            CdnLists.builtinWarpIps
+        }
+        if (ips.isEmpty()) {
+            _cdnTestMessage.value = "اول آی‌پی وارد کن."
+            return
+        }
+        _cdnTestRunning.value = true
+        _cdnTestMessage.value = null
+        _cdnHealthy.value = emptyList()
+        _cdnTestProgress.value = 0 to ips.size
+        cdnTestJob = viewModelScope.launch(Dispatchers.IO) {
+            val semaphore = Semaphore(32)
+            val healthy = java.util.Collections.synchronizedList(
+                mutableListOf<Pair<String, Long>>()
+            )
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            val jobs = ips.map { ip ->
+                launch {
+                    semaphore.withPermit {
+                        val started = System.currentTimeMillis()
+                        val ok = runCatching {
+                            Socket().use { socket ->
+                                socket.connect(InetSocketAddress(ip, 443), 2_500)
+                            }
+                            true
+                        }.getOrDefault(false)
+                        if (ok) healthy += ip to (System.currentTimeMillis() - started)
+                        _cdnTestProgress.value = done.incrementAndGet() to ips.size
+                    }
+                }
+            }
+            jobs.forEach { it.join() }
+            val sorted = healthy.sortedBy { it.second }
+            _cdnHealthy.value = sorted
+            if (sorted.isNotEmpty()) {
+                settingsRepo.update {
+                    it.copy(
+                        cdnManual = true,
+                        cdnIps = sorted.joinToString("\n") { pair -> pair.first }
+                    )
+                }
+                _cdnTestMessage.value =
+                    "${sorted.size} آی‌پی سالم موند؛ وارپ و Snowflake از همین‌ها استفاده می‌کنن."
+            } else {
+                _cdnTestMessage.value = "هیچ‌کدوم جواب نداد؛ لیستت سر جاش موند."
+            }
+            _cdnTestRunning.value = false
+        }
+    }
+
+    fun stopCdnTest() {
+        cdnTestJob?.cancel()
+        _cdnTestRunning.value = false
+        _cdnTestMessage.value = "تست متوقف شد."
+    }
+
     private val _speedMbps = MutableStateFlow<Double?>(null)
     val speedMbps: StateFlow<Double?> = _speedMbps.asStateFlow()
     private val _speedTesting = MutableStateFlow(false)
@@ -153,7 +228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 5.1.0 started")
+        LogStore.log("app", "ALKANG 5.2.0 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -205,6 +280,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     settings.value.connectSoundEnabled
                 ) {
                     ConnectSoundPlayer.play(app, settings.value.connectSound)
+                }
+                if (state == EngineState.Disconnected &&
+                    previousState is EngineState.Connected &&
+                    settings.value.connectSoundEnabled
+                ) {
+                    ConnectSoundPlayer.playDisconnect()
                 }
                 previousState = state
                 when (state) {

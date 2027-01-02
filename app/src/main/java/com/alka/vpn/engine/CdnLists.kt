@@ -59,14 +59,17 @@ object CdnLists {
 
     fun applyFronts(bridgeLines: List<String>, domains: List<String>): List<String> {
         if (domains.isEmpty()) return bridgeLines
-        val fronts = domains.joinToString(",")
         return bridgeLines.map { line ->
             if (TorBridges.transportOf(line) != "snowflake") {
                 line
             } else {
                 val parts = line.split(Regex("\\s+")).toMutableList()
                 val idx = parts.indexOfFirst { it.startsWith("fronts=") }
-                if (idx >= 0) parts[idx] = "fronts=$fronts" else parts += "fronts=$fronts"
+                val existing = if (idx >= 0) {
+                    parts[idx].removePrefix("fronts=").split(",").filter { it.isNotBlank() }
+                } else emptyList()
+                val merged = (domains + existing).distinct().joinToString(",")
+                if (idx >= 0) parts[idx] = "fronts=$merged" else parts += "fronts=$merged"
                 parts.joinToString(" ")
             }
         }

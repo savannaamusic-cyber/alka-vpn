@@ -345,6 +345,48 @@ fun AppSettingsScreen(
                     "آی‌پی و دامنه خودت رو وارد کن",
                     settings.cdnManual
                 ) { vm.settingsRepo.update { it.copy(cdnManual = true) } }
+                val cdnTestRunning by vm.cdnTestRunning.collectAsState()
+                val cdnTestProgress by vm.cdnTestProgress.collectAsState()
+                val cdnHealthy by vm.cdnHealthy.collectAsState()
+                val cdnTestMessage by vm.cdnTestMessage.collectAsState()
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { if (cdnTestRunning) vm.stopCdnTest() else vm.testCdnIps() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (cdnTestRunning) "توقف تست" else "تست آی‌پی‌های CDN",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                cdnTestProgress?.let { (done, total) ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (cdnTestRunning) {
+                            "داره تست می‌کنه: $done از $total"
+                        } else {
+                            "تست تموم شد: $done از $total"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (cdnHealthy.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        cdnHealthy.take(10).joinToString("\n") { (ip, ms) -> "$ip · $ms ms" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                cdnTestMessage?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (settings.cdnManual) {
                     var showCdnSheet by remember { mutableStateOf(false) }
                     var cdnMessage by remember { mutableStateOf<String?>(null) }
@@ -549,7 +591,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره", "نسخه 5.1.0", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره", "نسخه 5.2.0", onOpenAbout)
 
         
         }
@@ -699,7 +741,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 5.1.0",
+            "نسخه 5.2.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

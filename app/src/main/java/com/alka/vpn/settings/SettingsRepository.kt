@@ -97,7 +97,7 @@ data class AppSettings(
     val cdnIps: String = "",
     val cdnDomains: String = "",
     val connectSoundEnabled: Boolean = true,
-    val connectSound: ConnectSound = ConnectSound.FOX
+    val connectSound: ConnectSound = ConnectSound.SUCCESS
 ) {
 
     fun tunnelDnsServers(): List<String> = when (dnsMode) {
@@ -184,9 +184,15 @@ class SettingsRepository(context: Context) {
             cdnIps = prefs.getSecureString("cdnIps", "") ?: "",
             cdnDomains = prefs.getSecureString("cdnDomains", "") ?: "",
             connectSoundEnabled = prefs.getBoolean("connectSoundEnabled", true),
-            connectSound = runCatching {
-                ConnectSound.valueOf(prefs.getString("connectSound", "FOX")!!)
-            }.getOrDefault(ConnectSound.FOX)
+            connectSound = if (!prefs.getBoolean("soundDefaultV52", false)) {
+                prefs.edit().putBoolean("soundDefaultV52", true)
+                    .putString("connectSound", ConnectSound.SUCCESS.name).apply()
+                ConnectSound.SUCCESS
+            } else {
+                runCatching {
+                    ConnectSound.valueOf(prefs.getString("connectSound", "SUCCESS")!!)
+                }.getOrDefault(ConnectSound.SUCCESS)
+            }
         )
     }
 
