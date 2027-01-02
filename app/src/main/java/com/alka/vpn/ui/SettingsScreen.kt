@@ -37,6 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -65,6 +68,7 @@ import com.alka.vpn.engine.DpiPreset
 import com.alka.vpn.engine.TorBridges
 import com.alka.vpn.engine.TorConnectMode
 import com.alka.vpn.settings.EngineMode
+import com.alka.vpn.settings.ConnectSound
 import com.alka.vpn.settings.WarpMode
 import com.alka.vpn.engine.CdnLists
 
@@ -342,60 +346,26 @@ fun AppSettingsScreen(
                     settings.cdnManual
                 ) { vm.settingsRepo.update { it.copy(cdnManual = true) } }
                 if (settings.cdnManual) {
-                    var ipDraft by remember(settings.cdnIps) {
-                        mutableStateOf(settings.cdnIps)
-                    }
-                    var domainDraft by remember(settings.cdnDomains) {
-                        mutableStateOf(settings.cdnDomains)
-                    }
+                    var showCdnSheet by remember { mutableStateOf(false) }
                     var cdnMessage by remember { mutableStateOf<String?>(null) }
+                    val ipCount = remember(settings.cdnIps) {
+                        CdnLists.parseIps(settings.cdnIps).values.size
+                    }
+                    val domainCount = remember(settings.cdnDomains) {
+                        CdnLists.parseDomains(settings.cdnDomains).values.size
+                    }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = ipDraft,
-                        onValueChange = { ipDraft = it },
-                        label = { Text("آی‌پی‌ها (هر خط یکی)") },
-                        placeholder = { Text("162.159.192.1\n188.114.96.0/24") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3
+                    Text(
+                        "$ipCount آی‌پی و $domainCount دامنه ذخیره شده",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = domainDraft,
-                        onValueChange = { domainDraft = it },
-                        label = { Text("دامنه‌ها (هر خط یکی)") },
-                        placeholder = { Text("cdn.example.com") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row {
-                        Button(onClick = {
-                            val ips = CdnLists.parseIps(ipDraft)
-                            val domains = CdnLists.parseDomains(domainDraft)
-                            cdnMessage = when {
-                                ips.errorFa != null -> ips.errorFa
-                                domains.errorFa != null -> domains.errorFa
-                                else -> {
-                                    vm.settingsRepo.update {
-                                        it.copy(cdnIps = ipDraft, cdnDomains = domainDraft)
-                                    }
-                                    "${ips.values.size} آی‌پی و ${domains.values.size} دامنه ذخیره شد ✅"
-                                }
-                            }
-                        }) {
-                            Text("ذخیره", fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Button(onClick = {
-                            ipDraft = ""
-                            domainDraft = ""
-                            vm.settingsRepo.update {
-                                it.copy(cdnManual = false, cdnIps = "", cdnDomains = "")
-                            }
-                            cdnMessage = "پاک شد؛ برگشت به خودکار."
-                        }) {
-                            Text("پاک‌کردن", fontWeight = FontWeight.Bold)
-                        }
+                    Button(
+                        onClick = { showCdnSheet = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("ویرایش آی‌پی و دامنه", fontWeight = FontWeight.Bold)
                     }
                     cdnMessage?.let {
                         Spacer(Modifier.height(6.dp))
@@ -403,6 +373,27 @@ fun AppSettingsScreen(
                             it,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (showCdnSheet) {
+                        CdnEditSheet(
+                            initialIps = settings.cdnIps,
+                            initialDomains = settings.cdnDomains,
+                            onDismiss = { showCdnSheet = false },
+                            onSave = { ips, domains ->
+                                vm.settingsRepo.update {
+                                    it.copy(cdnIps = ips, cdnDomains = domains)
+                                }
+                                cdnMessage = "ذخیره شد"
+                                showCdnSheet = false
+                            },
+                            onClear = {
+                                vm.settingsRepo.update {
+                                    it.copy(cdnManual = false, cdnIps = "", cdnDomains = "")
+                                }
+                                cdnMessage = "پاک شد؛ برگشت به خودکار."
+                                showCdnSheet = false
+                            }
                         )
                     }
                 }
@@ -488,6 +479,23 @@ fun AppSettingsScreen(
                     "حرکت‌های کوچیک برنامه",
                     settings.animations
                 ) { v -> vm.settingsRepo.update { it.copy(animations = v) } }
+                SettingSwitchRow(
+                    "صدای وصل‌شدن",
+                    "وقتی وصل شد یه صدا می‌ده",
+                    settings.connectSoundEnabled
+                ) { v -> vm.settingsRepo.update { it.copy(connectSoundEnabled = v) } }
+                if (settings.connectSoundEnabled) {
+                    ConnectSound.entries.forEach { sound ->
+                        EngineOptionRow(
+                            sound.labelFa,
+                            "بزن روش تا صداش رو بشنوی",
+                            settings.connectSound == sound
+                        ) {
+                            vm.settingsRepo.update { it.copy(connectSound = sound) }
+                            ConnectSoundPlayer.play(context, sound)
+                        }
+                    }
+                }
             }
 
         
@@ -541,7 +549,7 @@ fun AppSettingsScreen(
                 )
             }
         }
-        NavCard(Icons.Filled.Info, "درباره", "نسخه 4.8.0", onOpenAbout)
+        NavCard(Icons.Filled.Info, "درباره", "نسخه 4.9.0", onOpenAbout)
 
         
         }
@@ -691,7 +699,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "نسخه 4.8.0",
+            "نسخه 4.9.0",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -747,5 +755,93 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CdnEditSheet(
+    initialIps: String,
+    initialDomains: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+    onClear: () -> Unit
+) {
+    var ipDraft by remember { mutableStateOf(initialIps) }
+    var domainDraft by remember { mutableStateOf(initialDomains) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+        ) {
+            Text(
+                "آی‌پی و دامنه CDN",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = ipDraft,
+                    onValueChange = { ipDraft = it },
+                    label = { Text("آی‌پی‌ها (هر خط یکی)") },
+                    placeholder = { Text("162.159.192.1\n188.114.96.0/24") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = domainDraft,
+                    onValueChange = { domainDraft = it },
+                    label = { Text("دامنه‌ها (هر خط یکی)") },
+                    placeholder = { Text("cdn.example.com") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(130.dp)
+                )
+                message?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            Row(Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        val ips = CdnLists.parseIps(ipDraft)
+                        val domains = CdnLists.parseDomains(domainDraft)
+                        message = when {
+                            ips.errorFa != null -> ips.errorFa
+                            domains.errorFa != null -> domains.errorFa
+                            else -> {
+                                onSave(ipDraft, domainDraft)
+                                null
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("ذخیره", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(10.dp))
+                Button(onClick = onClear, modifier = Modifier.weight(1f)) {
+                    Text("پاک‌کردن", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }

@@ -31,8 +31,8 @@ object CdnLists {
                     "خط ${index + 1}: این آی‌پی درست نیست: $entry"
                 )
             for (ip in expanded) if (ip !in out) out += ip
-            if (out.size > 64) {
-                return CdnParseResult(emptyList(), "بیشتر از ۶۴ آی‌پی نمی‌شه.")
+            if (out.size > 1024) {
+                return CdnParseResult(emptyList(), "بیشتر از ۱۰۲۴ آی‌پی نمی‌شه.")
             }
         }
         return CdnParseResult(out, null)
@@ -50,8 +50,8 @@ object CdnLists {
                 )
             }
             if (domain !in out) out += domain
-            if (out.size > 32) {
-                return CdnParseResult(emptyList(), "بیشتر از ۳۲ دامنه نمی‌شه.")
+            if (out.size > 256) {
+                return CdnParseResult(emptyList(), "بیشتر از ۲۵۶ دامنه نمی‌شه.")
             }
         }
         return CdnParseResult(out, null)

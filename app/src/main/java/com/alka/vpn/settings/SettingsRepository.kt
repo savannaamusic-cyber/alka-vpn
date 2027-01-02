@@ -15,6 +15,18 @@ enum class EngineMode { AUTO, TOR, XRAY, WARP, DPI }
 
 enum class EffectiveEngine { TOR, XRAY, WARP, DPI }
 
+enum class ConnectSound(val labelFa: String) {
+    FOX("روباه"),
+    WOLF("گرگ"),
+    CHIME("زنگ ملایم"),
+    BELL("زنگ"),
+    POP("پاپ"),
+    BIRD("پرنده"),
+    SUCCESS("موفقیت"),
+    WHISTLE("سوت"),
+    DRUM("طبل")
+}
+
 enum class WarpMode(val labelFa: String) {
     AUTO("خودکار"),
     MASQUE("MASQUE"),
@@ -81,7 +93,9 @@ data class AppSettings(
     val combinedMode: Boolean = false,
     val cdnManual: Boolean = false,
     val cdnIps: String = "",
-    val cdnDomains: String = ""
+    val cdnDomains: String = "",
+    val connectSoundEnabled: Boolean = true,
+    val connectSound: ConnectSound = ConnectSound.FOX
 ) {
 
     fun tunnelDnsServers(): List<String> = when (dnsMode) {
@@ -166,7 +180,11 @@ class SettingsRepository(context: Context) {
             combinedMode = prefs.getBoolean("combinedMode", false),
             cdnManual = prefs.getBoolean("cdnManual", false),
             cdnIps = prefs.getString("cdnIps", "") ?: "",
-            cdnDomains = prefs.getString("cdnDomains", "") ?: ""
+            cdnDomains = prefs.getString("cdnDomains", "") ?: "",
+            connectSoundEnabled = prefs.getBoolean("connectSoundEnabled", true),
+            connectSound = runCatching {
+                ConnectSound.valueOf(prefs.getString("connectSound", "FOX")!!)
+            }.getOrDefault(ConnectSound.FOX)
         )
     }
 
@@ -211,6 +229,8 @@ class SettingsRepository(context: Context) {
             .putBoolean("cdnManual", next.cdnManual)
             .putString("cdnIps", next.cdnIps)
             .putString("cdnDomains", next.cdnDomains)
+            .putBoolean("connectSoundEnabled", next.connectSoundEnabled)
+            .putString("connectSound", next.connectSound.name)
             .apply()
     }
 

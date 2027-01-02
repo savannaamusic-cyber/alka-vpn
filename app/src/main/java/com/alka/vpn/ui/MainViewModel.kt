@@ -153,7 +153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 4.8.0 started")
+        LogStore.log("app", "ALKANG 4.9.0 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -198,7 +198,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            var previousState: EngineState? = null
             engineState.collect { state ->
+                if (state is EngineState.Connected &&
+                    previousState == EngineState.Connecting &&
+                    settings.value.connectSoundEnabled
+                ) {
+                    ConnectSoundPlayer.play(app, settings.value.connectSound)
+                }
+                previousState = state
                 when (state) {
                     is EngineState.Error -> {
                         if (combinedJob?.isActive != true) {
