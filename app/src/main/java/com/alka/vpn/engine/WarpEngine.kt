@@ -71,9 +71,19 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
                 )
             },
             { connectWireGuard(settings, false, "وارپ کلودفلر", false) },
-            { connectMasque(settings, false, false) }
+            { connectMasque(settings, false, false) },
+            {
+                connectWireGuard(
+                    settings, settings.warpCdnEnabled, "وارپ WireGuard", false
+                )
+            },
+            { connectMasque(settings, settings.warpCdnEnabled, false) },
+            { connectWireGuard(settings, false, "وارپ کلودفلر", false) }
         )
-        val labels = listOf("MASQUE", "WireGuard", "Cloudflare direct", "MASQUE direct")
+        val labels = listOf(
+            "MASQUE", "WireGuard", "Cloudflare direct", "MASQUE direct",
+            "WireGuard retry", "MASQUE retry", "Cloudflare retry"
+        )
         for ((index, attempt) in attempts.withIndex()) {
             if (token != connectToken) return
             LogStore.log("warp", "Auto attempt ${index + 1}/${attempts.size}: ${labels[index]}")
@@ -682,9 +692,9 @@ class WarpEngine(context: Context, val store: WarpStore) : VpnEngine {
     private class ConnectTimeout : Exception("connect timed out")
 
     companion object {
-        const val CONNECT_TIMEOUT_MS = 60_000L
-        const val VERIFY_MS = 15_000L
+        const val CONNECT_TIMEOUT_MS = 75_000L
+        const val VERIFY_MS = 20_000L
         const val MASQUE_SOCKS_PORT = 10811
-        const val MASQUE_TIMEOUT_MS = 90_000L
+        const val MASQUE_TIMEOUT_MS = 105_000L
     }
 }

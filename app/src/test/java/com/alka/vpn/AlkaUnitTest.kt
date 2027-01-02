@@ -902,22 +902,24 @@ class AlkaUnitTest {
     @Test
     fun torPlan_autoCdnTriesDirectThenSnowflakeThenObfs4() {
         val plan = TorBridges.plan(TorConnectMode.AUTO_CDN, "")
-        assertEquals(listOf("مستقیم", "Snowflake", "obfs4"), plan.map { it.methodLabel })
-        assertTrue(plan[0].bridgeLines.isEmpty())
-        assertTrue(plan[1].needsSnowflake)
-        assertTrue(plan[2].needsObfs4)
-        assertTrue(plan.sumOf { it.timeoutMs } <= 150_000)
+        assertEquals(
+            listOf("Snowflake", "obfs4", "مستقیم", "obfs4", "Snowflake", "مستقیم"),
+            plan.map { it.methodLabel }
+        )
+        assertTrue(plan[0].needsSnowflake)
+        assertTrue(plan[1].needsObfs4)
+        assertTrue(plan[2].bridgeLines.isEmpty())
     }
 
     @Test
     fun torPlan_singleModes() {
         assertEquals(
-            listOf("مستقیم", "Snowflake", "obfs4"),
+            listOf("مستقیم", "Snowflake", "obfs4", "Snowflake", "obfs4", "مستقیم"),
             TorBridges.plan(TorConnectMode.DIRECT, "").map { it.methodLabel }
         )
-        val snow = TorBridges.plan(TorConnectMode.SNOWFLAKE, "").single()
+        val snow = TorBridges.plan(TorConnectMode.SNOWFLAKE, "").first()
         assertTrue(snow.bridgeLines.all { it.startsWith("snowflake ") })
-        val obfs = TorBridges.plan(TorConnectMode.OBFS4, "").single()
+        val obfs = TorBridges.plan(TorConnectMode.OBFS4, "").first()
         assertTrue(obfs.bridgeLines.all { it.startsWith("obfs4 ") && it.contains("cert=") })
     }
 
@@ -934,7 +936,7 @@ class AlkaUnitTest {
             TorConnectMode.MANUAL,
             "obfs4 1.2.3.4:443 " + "A".repeat(40) + " cert=xyz iat-mode=0"
         )
-        assertTrue(plan.single().needsObfs4)
+        assertTrue(plan.first().needsObfs4)
         assertTrue(TorBridges.parseManual("").errorFa != null)
         assertTrue(
             TorBridges.parseManual(

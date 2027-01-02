@@ -62,6 +62,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val profiles: StateFlow<List<Profile>> = profileStore.profiles
     val subscriptions: StateFlow<List<Subscription>> = profileStore.subscriptions
     val selectedProfileId: StateFlow<String?> = profileStore.selectedId
+    val configSortMode: StateFlow<String> = profileStore.sortMode
+    val configGroup: StateFlow<String> = profileStore.group
+
+    fun setConfigSortMode(mode: String) = profileStore.setSortMode(mode)
+    fun setConfigGroup(group: String) = profileStore.setGroup(group)
 
     private val torEngine = sharedEngines.torEngine
     private val xrayEngine = sharedEngines.xrayEngine
@@ -148,7 +153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 4.7.3 started")
+        LogStore.log("app", "ALKANG 4.8.0 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->

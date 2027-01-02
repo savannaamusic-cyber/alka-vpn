@@ -131,11 +131,12 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    var group by remember { mutableStateOf(ProfileTools.ALL_GROUPS) }
+    val group by vm.configGroup.collectAsState()
+    val sortMode by vm.configSortMode.collectAsState()
+    val sortByPing = sortMode == "ping"
+    val sortByName = sortMode == "name"
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
-    var sortByPing by remember { mutableStateOf(false) }
-    var sortByName by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
     var showManualImport by remember { mutableStateOf(false) }
@@ -153,7 +154,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
         if (group != ProfileTools.ALL_GROUPS &&
             group != ProfileTools.MANUAL_GROUP &&
             subscriptions.none { it.id == group }
-        ) group = ProfileTools.ALL_GROUPS
+        ) vm.setConfigGroup(ProfileTools.ALL_GROUPS)
     }
     LaunchedEffect(highlightId) {
         if (highlightId != null) {
@@ -439,11 +440,10 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         onClick = {
                             toolsOpen = false
                             val target = selectedProfile ?: return@DropdownMenuItem
-                            group = target.subscriptionId
+                            vm.setConfigGroup(target.subscriptionId)
                             query = ""
                             searchOpen = false
-                            sortByPing = false
-                            sortByName = false
+vm.setConfigSortMode("none")
                             highlightId = target.id
                             scope.launch {
                                 delay(80)
@@ -458,8 +458,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         leadingIcon = { Icon(Icons.Filled.Sort, contentDescription = null) },
                         onClick = {
                             toolsOpen = false
-                            sortByPing = !sortByPing
-                            if (sortByPing) sortByName = false
+vm.setConfigSortMode(if (sortByPing) "none" else "ping")
                         }
                     )
                     DropdownMenuItem(
@@ -469,8 +468,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         },
                         onClick = {
                             toolsOpen = false
-                            sortByName = !sortByName
-                            if (sortByName) sortByPing = false
+vm.setConfigSortMode(if (sortByName) "none" else "name")
                         }
                     )
                     DropdownMenuItem(
@@ -485,8 +483,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
                         enabled = groupProfiles.isNotEmpty(),
                         onClick = {
                             toolsOpen = false
-                            sortByPing = true
-                            sortByName = false
+vm.setConfigSortMode("ping")
                             vm.pingGroup(group)
                         }
                     )
@@ -529,21 +526,21 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             item {
                 FilterChip(
                     selected = group == ProfileTools.ALL_GROUPS,
-                    onClick = { group = ProfileTools.ALL_GROUPS },
+                    onClick = { vm.setConfigGroup(ProfileTools.ALL_GROUPS) },
                     label = { Text("همه (${profiles.size})") }
                 )
             }
             item {
                 FilterChip(
                     selected = group == ProfileTools.MANUAL_GROUP,
-                    onClick = { group = ProfileTools.MANUAL_GROUP },
+                    onClick = { vm.setConfigGroup(ProfileTools.MANUAL_GROUP) },
                     label = { Text("دستی (${counts[ProfileTools.MANUAL_GROUP] ?: 0})") }
                 )
             }
             items(subscriptions, key = { it.id }) { sub ->
                 FilterChip(
                     selected = group == sub.id,
-                    onClick = { group = sub.id },
+                    onClick = { vm.setConfigGroup(sub.id) },
                     label = { Text("${sub.name} (${counts[sub.id] ?: 0})") }
                 )
             }
@@ -575,8 +572,7 @@ fun ConfigsScreen(vm: MainViewModel, onConnectTap: () -> Unit) {
             ) {
                 Button(
                     onClick = {
-                        sortByPing = true
-                        sortByName = false
+vm.setConfigSortMode("ping")
                         vm.pingGroup(group)
                     },
                     enabled = pinging.isEmpty()

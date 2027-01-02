@@ -40,6 +40,22 @@ class ProfileStore(context: Context) {
     private val _selectedId = MutableStateFlow(prefs.getString("selectedId", null))
     val selectedId: StateFlow<String?> = _selectedId.asStateFlow()
 
+    private val _sortMode = MutableStateFlow(prefs.getString("sortMode", "none") ?: "none")
+    val sortMode: StateFlow<String> = _sortMode.asStateFlow()
+
+    private val _group = MutableStateFlow(prefs.getString("group", "*") ?: "*")
+    val group: StateFlow<String> = _group.asStateFlow()
+
+    fun setSortMode(mode: String) {
+        _sortMode.value = mode
+        prefs.edit().putString("sortMode", mode).commit()
+    }
+
+    fun setGroup(group: String) {
+        _group.value = group
+        prefs.edit().putString("group", group).commit()
+    }
+
     private val _pingResults = MutableStateFlow(
         PingResults.prune(
             PingResults.decode(prefs.getString("pingResults", null)),
@@ -70,7 +86,7 @@ class ProfileStore(context: Context) {
 
     fun select(id: String) {
         _selectedId.value = id
-        prefs.edit().putString("selectedId", id).apply()
+        prefs.edit().putString("selectedId", id).commit()
     }
 
     fun addAll(newProfiles: List<Profile>): Int {
@@ -94,7 +110,7 @@ class ProfileStore(context: Context) {
         if (selected() == null && newProfiles.isNotEmpty()) select(newProfiles.first().id)
         else if (selected() == null) {
             _selectedId.value = null
-            prefs.edit().putString("selectedId", null).apply()
+            prefs.edit().putString("selectedId", null).commit()
         }
     }
 
@@ -108,7 +124,7 @@ class ProfileStore(context: Context) {
         saveProfiles(emptyList())
         savePingResults(emptyMap())
         _selectedId.value = null
-        prefs.edit().putString("selectedId", null).apply()
+        prefs.edit().putString("selectedId", null).commit()
     }
 
     fun delete(id: String) = deleteMany(setOf(id))
@@ -120,7 +136,7 @@ class ProfileStore(context: Context) {
         if (_selectedId.value in ids || selected() == null) {
             val next = _profiles.value.firstOrNull()
             _selectedId.value = next?.id
-            prefs.edit().putString("selectedId", next?.id).apply()
+            prefs.edit().putString("selectedId", next?.id).commit()
         }
     }
 
@@ -139,7 +155,7 @@ class ProfileStore(context: Context) {
         if (selected() == null) {
             val next = _profiles.value.firstOrNull()
             _selectedId.value = next?.id
-            prefs.edit().putString("selectedId", next?.id).apply()
+            prefs.edit().putString("selectedId", next?.id).commit()
         }
     }
 

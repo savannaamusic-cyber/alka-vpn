@@ -81,8 +81,35 @@ class DpiEngine(context: Context) : VpnEngine {
         )
         try {
             withContext(Dispatchers.IO) {
-                startProxy(settings.dpiPreset, deadline, gen)
-                val latency = verifyTraffic(deadline, gen)
+                val presets = (listOf(settings.dpiPreset) + DpiPreset.entries)
+                    .distinct()
+                var lastError: Exception? = null
+                var connectedPreset: DpiPreset? = null
+                var latency = 0L
+                for (preset in presets) {
+                    checkAttempt(gen, deadline)
+                    try {
+                        LogStore.log("dpi", "Trying preset ${preset.name}")
+                        AlkaVpnService.updateNotification(
+                            appContext, "ALKANG — در حال اتصال",
+                            "DPI · ${preset.labelFa}", connected = false
+                        )
+                        startProxy(preset, deadline, gen)
+                        latency = verifyTraffic(deadline, gen)
+                        connectedPreset = preset
+                        break
+                    } catch (e: ConnectCancelled) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastError = e
+                        LogStore.log("dpi", "Preset ${preset.name} failed: ${e.message}")
+                        stopProcess(gen)
+                        if (System.currentTimeMillis() >= deadline) break
+                        delay(600)
+                    }
+                }
+                val preset = connectedPreset ?: throw (lastError
+                    ?: IllegalStateException("DPI جواب نداد"))
                 checkAttempt(gen, deadline)
                 tunToken = SocksTun.start(appContext, settings, SOCKS_PORT)
                 checkAttempt(gen, deadline)
@@ -90,15 +117,15 @@ class DpiEngine(context: Context) : VpnEngine {
                 _state.value = EngineState.Connected(
                     server = ServerInfo(
                         country = "DPI",
-                        name = "DPI · ${settings.dpiPreset.labelFa}",
+                        name = "DPI · ${preset.labelFa}",
                         latencyMs = latency
                     ),
                     sinceEpochMs = since
                 )
-                LogStore.log("dpi", "Connected, test traffic ${latency}ms")
+                LogStore.log("dpi", "Connected via ${preset.name}, test traffic ${latency}ms")
                 AlkaVpnService.updateNotification(
                     appContext, "ALKANG — متصل شد",
-                    "DPI · ${settings.dpiPreset.labelFa}\nآی‌پی عوض نشده",
+                    "DPI · ${preset.labelFa}\nآی‌پی عوض نشده",
                     connected = true
                 )
             }
@@ -201,11 +228,11 @@ class DpiEngine(context: Context) : VpnEngine {
 
     private suspend fun verifyTraffic(deadline: Long, gen: Int): Long {
         var lastError: Exception? = null
-        for (url in TEST_URLS) {
+        for (url in TEST_URLS + TEST_URLS) {
             checkAttempt(gen, deadline)
             val startedAt = System.currentTimeMillis()
             try {
-                val code = SocksHttp.get(SOCKS_PORT, url, 8_000).status
+                val code = SocksHttp.get(SOCKS_PORT, url, 6_000).status
                 if (code in 200..399) {
                     return System.currentTimeMillis() - startedAt
                 }
@@ -264,7 +291,7 @@ class DpiEngine(context: Context) : VpnEngine {
 
     companion object {
         const val SOCKS_PORT = 10810
-        const val CONNECT_TIMEOUT_MS = 30_000L
+        const val CONNECT_TIMEOUT_MS = 75_000L
         val TEST_URLS = listOf(
             "https://www.gstatic.com/generate_204",
             "https://www.google.com/generate_204"

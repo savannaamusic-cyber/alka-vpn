@@ -78,12 +78,21 @@ object TorBridges {
 
     fun plan(mode: TorConnectMode, manualText: String): List<TorAttempt> = when (mode) {
         TorConnectMode.DIRECT -> listOf(
-            directAttempt(35_000),
-            snowflakeAttempt(60_000),
-            obfs4Attempt(55_000)
+            directAttempt(30_000),
+            snowflakeAttempt(55_000),
+            obfs4Attempt(50_000),
+            snowflakeAttempt(55_000),
+            obfs4SubsetAttempt(50_000),
+            directAttempt(30_000)
         )
-        TorConnectMode.SNOWFLAKE -> listOf(snowflakeAttempt(90_000))
-        TorConnectMode.OBFS4 -> listOf(obfs4Attempt(90_000))
+        TorConnectMode.SNOWFLAKE -> listOf(
+            snowflakeAttempt(70_000),
+            snowflakeAttempt(70_000)
+        )
+        TorConnectMode.OBFS4 -> listOf(
+            obfs4Attempt(70_000),
+            obfs4SubsetAttempt(70_000)
+        )
         TorConnectMode.MANUAL -> {
             val parsed = parseManual(manualText)
             if (parsed.lines.isEmpty()) emptyList()
@@ -93,14 +102,24 @@ object TorBridges {
                     bridgeLines = parsed.lines,
                     needsSnowflake = parsed.lines.any { transportOf(it) == "snowflake" },
                     needsObfs4 = parsed.lines.any { transportOf(it) == "obfs4" },
-                    timeoutMs = 90_000
+                    timeoutMs = 70_000
+                ),
+                TorAttempt(
+                    methodLabel = "پل دستی",
+                    bridgeLines = parsed.lines.reversed(),
+                    needsSnowflake = parsed.lines.any { transportOf(it) == "snowflake" },
+                    needsObfs4 = parsed.lines.any { transportOf(it) == "obfs4" },
+                    timeoutMs = 70_000
                 )
             )
         }
         TorConnectMode.AUTO_CDN -> listOf(
-            directAttempt(35_000),
-            snowflakeAttempt(60_000),
-            obfs4Attempt(55_000)
+            snowflakeAttempt(55_000),
+            obfs4Attempt(50_000),
+            directAttempt(30_000),
+            obfs4SubsetAttempt(50_000),
+            snowflakeAttempt(55_000),
+            directAttempt(30_000)
         )
     }
 
@@ -123,6 +142,14 @@ object TorBridges {
     private fun obfs4Attempt(timeoutMs: Long) = TorAttempt(
         methodLabel = "obfs4",
         bridgeLines = builtinObfs4,
+        needsSnowflake = false,
+        needsObfs4 = true,
+        timeoutMs = timeoutMs
+    )
+
+    private fun obfs4SubsetAttempt(timeoutMs: Long) = TorAttempt(
+        methodLabel = "obfs4",
+        bridgeLines = builtinObfs4.reversed(),
         needsSnowflake = false,
         needsObfs4 = true,
         timeoutMs = timeoutMs
