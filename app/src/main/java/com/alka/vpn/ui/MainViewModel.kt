@@ -134,8 +134,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val tcpPingResults: StateFlow<Map<String, Long>> = _tcpPingResults.asStateFlow()
     private val _tcpPinging = MutableStateFlow<Set<String>>(emptySet())
     val tcpPinging: StateFlow<Set<String>> = _tcpPinging.asStateFlow()
-    private val pingSemaphore = Semaphore(10)
-    private val tcpPingSemaphore = Semaphore(16)
+    private val pingSemaphore = Semaphore(16)
+    private val tcpPingSemaphore = Semaphore(24)
 
     private var statsJob: Job? = null
 
@@ -153,7 +153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
 
     init {
-        LogStore.log("app", "ALKANG 5.0.3 started")
+        LogStore.log("app", "ALKANG 5.1.0 started")
         viewModelScope.launch {
             profileStore.pingResults.collect { entries ->
                 _pingResults.value = entries.mapNotNull { (id, e) ->
@@ -539,22 +539,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun connectCombined(session: Int) {
         val base = settings.value
+        val selected = profileStore.selected()
+        val selectedPing = selected?.let { _pingResults.value[it.id] }
+        val configEarly = selected != null && selectedPing != null && selectedPing in 0..1500
         val steps = buildList {
+            if (configEarly) {
+                add(CombinedStep("کانفیگ", EffectiveEngine.XRAY, base))
+            }
             add(
                 CombinedStep(
                     "وارپ خودکار", EffectiveEngine.WARP,
                     base.copy(warpMode = WarpMode.AUTO)
                 )
             )
+            if (selected != null && !configEarly) {
+                add(CombinedStep("کانفیگ", EffectiveEngine.XRAY, base))
+            }
             add(
                 CombinedStep(
                     "Tor با CDN", EffectiveEngine.TOR,
                     base.copy(torConnectMode = TorConnectMode.AUTO_CDN)
                 )
             )
-            if (profileStore.selected() != null) {
-                add(CombinedStep("کانفیگ", EffectiveEngine.XRAY, base))
+            add(
+                CombinedStep(
+                    "وارپ MASQUE", EffectiveEngine.WARP,
+                    base.copy(warpMode = WarpMode.MASQUE)
+                )
+            )
+            if (selected != null) {
+                add(CombinedStep("کانفیگ دوباره", EffectiveEngine.XRAY, base))
             }
+            add(
+                CombinedStep(
+                    "Tor Snowflake", EffectiveEngine.TOR,
+                    base.copy(torConnectMode = TorConnectMode.SNOWFLAKE)
+                )
+            )
         }
         for ((index, step) in steps.withIndex()) {
             if (!wantConnected || session != sessionGen) return
@@ -730,9 +751,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _pinging.value = _pinging.value + profile.id
         val previous = _pingResults.value[profile.id]
         val timeoutSec = when {
-            previous == null -> 6L
-            previous >= 0 -> 4L
-            else -> 4L
+            previous == null -> 5L
+            previous >= 0 -> 3L
+            else -> 3L
         }
         viewModelScope.launch {
             val result = pingSemaphore.withPermit {

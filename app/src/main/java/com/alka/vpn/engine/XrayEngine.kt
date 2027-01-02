@@ -150,17 +150,20 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         ensureEnv()
         val config = XrayConfig.buildForPing(profile, activeOptions)
         var lastError: Exception? = null
-        for ((index, url) in DELAY_TEST_URLS.withIndex()) {
-            val startedAt = System.currentTimeMillis()
+        var best = -1L
+        val deadlineMs = System.currentTimeMillis() + timeoutSec * 1000
+        for (url in DELAY_TEST_URLS) {
+            val remainingSec = ((deadlineMs - System.currentTimeMillis()) / 1000)
+            if (remainingSec < 1) break
             try {
-                val ms = Libv2ray.measureOutboundDelay(config, url, timeoutSec)
-                if (ms >= 0) return@withContext ms
+                val ms = Libv2ray.measureOutboundDelay(config, url, remainingSec)
+                if (ms >= 0 && (best < 0 || ms < best)) best = ms
+                if (best in 0..800) return@withContext best
             } catch (e: Exception) {
                 lastError = e
             }
-            val elapsedMs = System.currentTimeMillis() - startedAt
-            if (index == 0 && elapsedMs >= timeoutSec * 1000 - 250) break
         }
+        if (best >= 0) return@withContext best
         LogStore.log("xray", "Ping ${profile.name} failed: ${lastError?.message ?: "no response"}")
         -1L
     }
@@ -242,17 +245,23 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
         )
 
         var lastError: Exception? = null
-        for (url in DELAY_TEST_URLS) {
-            checkAttempt(gen, deadline)
-            val remainingSec = ((deadline - System.currentTimeMillis()) / 1000)
-                .coerceIn(1, 12)
-            try {
-                val ms = core.measureDelay(url, remainingSec)
-                if (ms >= 0) return ms
-            } catch (e: Exception) {
-                lastError = e
-                LogStore.log("xray", "Delay test via $url failed: ${e.message}")
+        var round = 0
+        while (System.currentTimeMillis() < deadline) {
+            round++
+            for (url in DELAY_TEST_URLS) {
+                checkAttempt(gen, deadline)
+                val remainingSec = ((deadline - System.currentTimeMillis()) / 1000)
+                    .coerceIn(1, 8)
+                try {
+                    val ms = core.measureDelay(url, remainingSec)
+                    if (ms >= 0) return ms
+                } catch (e: Exception) {
+                    lastError = e
+                    LogStore.log("xray", "Delay test round $round via $url failed: ${e.message}")
+                }
+                if (System.currentTimeMillis() >= deadline) break
             }
+            if (System.currentTimeMillis() < deadline) delay(300)
         }
         throw IllegalStateException(
             "سرور پاسخ نداد (تست اتصال ناموفق" +
@@ -376,6 +385,7 @@ class XrayEngine(context: Context, private val profileStore: ProfileStore) : Vpn
     companion object {
         val DELAY_TEST_URLS = listOf(
             "https://www.gstatic.com/generate_204",
+            "https://cp.cloudflare.com/generate_204",
             "https://www.google.com/generate_204"
         )
         const val PING_TIMEOUT_SEC = 6L

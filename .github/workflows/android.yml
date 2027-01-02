@@ -193,7 +193,7 @@ jobs:
             AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
             "$AAPT2" dump badging "$APK" > /tmp/badging.txt
             grep -q "package: name='com.alka.vpn'" /tmp/badging.txt
-            grep -q "versionCode='45'" /tmp/badging.txt
+            grep -q "versionCode='46'" /tmp/badging.txt
             python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); names=z.namelist(); assert len(names)==len(set(names)); assert z.testzip() is None; assert 'AndroidManifest.xml' in names and 'classes.dex' in names" "$APK"
             "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/apksigner.txt
             grep -qi "af1d3180d5063e78e0f1920e472cccb01cb08d60d723d5253f26394c72b74d31" /tmp/apksigner.txt

@@ -18,15 +18,15 @@ enum class EngineMode { AUTO, TOR, XRAY, WARP, DPI }
 enum class EffectiveEngine { TOR, XRAY, WARP, DPI }
 
 enum class ConnectSound(val labelFa: String) {
-    FOX("روباه"),
-    WOLF("گرگ"),
-    CHIME("زنگ ملایم"),
-    BELL("زنگ"),
-    POP("پاپ"),
-    BIRD("پرنده"),
-    SUCCESS("موفقیت"),
-    WHISTLE("سوت"),
-    DRUM("طبل")
+    FOX("صدا ۱"),
+    WOLF("صدا ۲"),
+    CHIME("صدا ۳"),
+    BELL("صدا ۴"),
+    POP("صدا ۵"),
+    BIRD("صدا ۶"),
+    SUCCESS("صدا ۷"),
+    WHISTLE("صدا ۸"),
+    DRUM("صدا ۹")
 }
 
 enum class WarpMode(val labelFa: String) {
